@@ -59,7 +59,7 @@ namespace jw {
     point hex_to_screen_loc(const hex_coords& hex, const hex_grid_viewport& params);
     hex_coords screen_loc_to_hex(const point& pt, const hex_grid_viewport& params);
     std::array<point, 6> hexagon_vertices(
-        const hex_coords& hex, const hex_grid_viewport& params
+        const hex_coords& hex, const hex_grid_viewport& params, double scale = 1.0
     );
     std::vector<hex_coords> neighbors(const hex_coords& hex, bool include_center = false);
     hex_set hex_grid_cells(int sz);

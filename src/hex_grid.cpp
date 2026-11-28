@@ -71,9 +71,9 @@ jw::hex_coords jw::screen_loc_to_hex(const point& pt, const hex_grid_viewport& p
 }
 
 std::array<jw::point, 6> jw::hexagon_vertices(const hex_coords& hex,
-        const hex_grid_viewport& params) {
+        const hex_grid_viewport& params, double scale) {
     const point center = hex_to_screen_loc(hex, params);
-    const float radius = params.hex_radius;
+    const float radius = params.hex_radius * scale;
     const float half = radius / 2;
     const float apothem = static_cast<float>(radius * sqrt3 / 2);
     std::array<point, 6> vertices{{

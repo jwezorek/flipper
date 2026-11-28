@@ -74,8 +74,8 @@ namespace {
     }
 
     QPolygonF cell_polygon(const jw::hex_coords& hex,
-            const jw::hex_grid_viewport& params) {
-        return jw::hexagon_vertices(hex, params) | rv::transform(
+            const jw::hex_grid_viewport& params, double scale = 1.0) {
+        return jw::hexagon_vertices(hex, params, scale) | rv::transform(
             [](const auto& pt)->QPointF {
                 return { pt.x, pt.y };
             }
@@ -182,6 +182,20 @@ namespace {
         return {};
     }
 
+    jw::hex_grid place_stamp(const jw::hex_coords& hex, const jw::hex_grid& stamp) {
+        jw::hex_grid placed_stamp;
+        auto neighborhood = jw::neighbors({ 0,0 }, true);
+        for (const auto& offset : neighborhood |
+                rv::filter([&](auto h) {return stamp.contains(h); })) {
+            auto board_hex = hex + offset;
+            if (!is_on_hex_board(board_hex)) {
+                continue;
+            }
+            placed_stamp[board_hex] = stamp.at(offset);
+        }
+        return placed_stamp;
+    }
+
     void paint_stamp_selection_hilite(QPainter& p, int stamp_index, 
             const std::vector<jw::hex_grid_viewport>& stamps,
             QColor color, float thickness) {
@@ -197,13 +211,11 @@ namespace {
     void paint_stamp_hilite(QPainter& p, const jw::hex_coords& hex,
             const jw::hex_grid& stamp) {
 
-        std::vector<jw::hex_coords> shadow = jw::neighbors(hex, true);
-
-        p.setBrush(k_stamp_shadow_color);
-        p.setPen(QPen(Qt::NoPen));
-
-        for (const auto& shadow_hex : shadow | rv::filter(is_on_hex_board)) {
-            auto poly = cell_polygon(shadow_hex, k_params);
+        auto placed_stamp = place_stamp(hex, stamp);
+        for (const auto& [loc, color] : placed_stamp) {
+            p.setBrush( k_stamp_shadow_color );
+            p.setPen( Qt::NoPen );
+            auto poly = cell_polygon(loc, k_params, 1.0);
             p.drawPolygon(poly);
         }
 
@@ -212,20 +224,6 @@ namespace {
     int three_color_xor(int a, int b) {
         // Encode empty as 0 and the three colors as 1, 2, 3 for bitwise XOR.
         return ((a + 1) ^ (b + 1)) - 1;
-    }
-
-    jw::hex_grid place_stamp(const jw::hex_coords& hex, const jw::hex_grid& stamp) {
-        jw::hex_grid placed_stamp;
-        auto neighborhood = jw::neighbors({ 0,0 }, true);
-        for (const auto& offset : neighborhood | 
-                rv::filter([&](auto h) {return stamp.contains(h); })) {
-            auto board_hex = hex + offset;
-            if (!is_on_hex_board(board_hex)) {
-                continue;
-            }
-            placed_stamp[board_hex] = stamp.at(offset);
-        }
-        return placed_stamp;
     }
 
     void apply_stamp(const jw::hex_coords& hex, jw::hex_grid& board, const jw::hex_grid& stamp) {
