@@ -23,7 +23,7 @@ namespace {
     constexpr float k_grid_outline_width = 1.0f;
     constexpr float k_selected_stamp_outline_width = 3.0f;
     constexpr float k_hovered_stamp_outline_width = 1.0f;
-    const QColor k_stamp_shadow_color(128, 128, 128, 96);
+    const QColor k_stamp_shadow_color(0, 0, 0, 128);
 
     const int k_board_sz = 4;
     const float k_cell_sz = 45.0f;
@@ -211,11 +211,10 @@ namespace {
     void paint_stamp_hilite(QPainter& p, const jw::hex_coords& hex,
             const jw::hex_grid& stamp) {
 
-        auto placed_stamp = place_stamp(hex, stamp);
-        for (const auto& [loc, color] : placed_stamp) {
-            p.setBrush( k_stamp_shadow_color );
-            p.setPen( Qt::NoPen );
-            auto poly = cell_polygon(loc, k_params, 1.0);
+        for (const auto& [loc, color] : place_stamp(hex, stamp)) {
+            p.setBrush( Qt::NoBrush );
+            p.setPen(k_stamp_shadow_color);
+            auto poly = cell_polygon(loc, k_params, 0.7);
             p.drawPolygon(poly);
         }
 
