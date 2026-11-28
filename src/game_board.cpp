@@ -36,11 +36,11 @@ namespace {
     constexpr bool k_pointy_hexes = false;
 
     const auto k_palette = std::array<QColor, jw::k_max_color_index + 1>{
-        QColor::fromString("#D7191C"),
-        QColor::fromString("#ABDDA4"),
-        QColor::fromString("#2B83BA")
+        QColor::fromString("#ef476f"),
+        QColor::fromString("#ffd166"),
+        QColor::fromString("#06d6a0")
     };
-    const auto k_bkgd_color = QColor::fromString("#FDAE61");
+    const auto k_bkgd_color = QColor::fromString("#118ab2");
 
     jw::point from_qt_point(const QPoint& p) {
         return {
