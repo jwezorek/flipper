@@ -15,7 +15,10 @@ namespace {
 }
 
 size_t jw::detail::hash_combine(size_t seed, int v) {
-    return seed ^ (std::hash<int>{}(v) + 0x9e3779b9u + (seed << 6) + (seed >> 2));
+    constexpr unsigned k_golden_ratio = 0x9e3779b9u;
+    constexpr int k_left_shift = 6;
+    constexpr int k_right_shift = 2;
+    return seed ^ (std::hash<int>{}(v) + k_golden_ratio + (seed << k_left_shift) + (seed >> k_right_shift));
 }
 
 jw::point jw::operator+(const point& lhs, const point& rhs) {

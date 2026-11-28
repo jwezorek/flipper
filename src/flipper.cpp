@@ -9,6 +9,13 @@
 #include <stdexcept>
 
 namespace {
+    constexpr char k_initial_configuration_key[] = "initial_configuration";
+    constexpr char k_target_key[] = "target";
+    constexpr char k_stamps_key[] = "stamps";
+    constexpr char k_q_key[] = "q";
+    constexpr char k_r_key[] = "r";
+    constexpr char k_color_key[] = "color";
+
     QJsonArray require_array(const QJsonValue& value, const char* name) {
         if (!value.isArray()) {
             throw std::runtime_error(std::string(name) + " must be an array");
@@ -36,8 +43,8 @@ namespace {
         jw::hex_grid grid;
         for (const auto& entry : require_array(value, name)) {
             const auto cell = entry.toObject();
-            const jw::hex_coords coords{integer(cell, "q"), integer(cell, "r")};
-            if (!grid.emplace(coords, checked_color(integer(cell, "color"))).second) {
+            const jw::hex_coords coords{integer(cell, k_q_key), integer(cell, k_r_key)};
+            if (!grid.emplace(coords, checked_color(integer(cell, k_color_key))).second) {
                 throw std::runtime_error(std::string("Duplicate hex location in ") + name);
             }
         }
@@ -47,8 +54,8 @@ namespace {
     QJsonArray write_grid(const jw::hex_grid& grid) {
         QJsonArray cells;
         for (const auto& [coords, color] : grid) {
-            cells.append(QJsonObject{{"q", coords.q}, {"r", coords.r},
-                                     {"color", checked_color(color)}});
+            cells.append(QJsonObject{{k_q_key, coords.q}, {k_r_key, coords.r},
+                                     {k_color_key, checked_color(color)}});
         }
         return cells;
     }
@@ -80,9 +87,9 @@ std::vector<jw::flipper_level> jw::from_json(const std::string& path) {
     std::vector<flipper_level> levels;
     for (const auto& entry : document.array()) {
         const auto object = entry.toObject();
-        flipper_level level{read_grid(object.value("initial_configuration"), "initial_configuration"),
-                            read_grid(object.value("target"), "target"), {}};
-        for (const auto& stamp : require_array(object.value("stamps"), "stamps")) {
+        flipper_level level{read_grid(object.value(k_initial_configuration_key), k_initial_configuration_key),
+                            read_grid(object.value(k_target_key), k_target_key), {}};
+        for (const auto& stamp : require_array(object.value(k_stamps_key), k_stamps_key)) {
             level.stamps.push_back(read_grid(stamp, "stamp"));
         }
         levels.push_back(std::move(level));
@@ -97,8 +104,8 @@ void jw::to_json(const std::vector<flipper_level>& levels, const std::string& pa
         for (const auto& stamp : level.stamps) {
             stamps.append(write_grid(stamp));
         }
-        entries.append(QJsonObject{{"initial_configuration", write_grid(level.initial_configuration)},
-                                   {"target", write_grid(level.target)}, {"stamps", stamps}});
+        entries.append(QJsonObject{{k_initial_configuration_key, write_grid(level.initial_configuration)},
+                                   {k_target_key, write_grid(level.target)}, {k_stamps_key, stamps}});
     }
 
     const auto bytes = QJsonDocument(entries).toJson();

@@ -18,16 +18,24 @@ namespace {
         using Fs::operator()...;
     };
     
+    constexpr int k_empty_cell = -1;
+    constexpr int k_stamp_grid_radius = 1;
+    constexpr float k_grid_outline_width = 1.0f;
+    constexpr float k_selected_stamp_outline_width = 3.0f;
+    constexpr float k_hovered_stamp_outline_width = 1.0f;
+    const QColor k_stamp_shadow_color(128, 128, 128, 96);
+
     const int k_board_sz = 4;
     const float k_cell_sz = 45.0f;
     const float k_stamp_cell_radius = 30.0f;
-    const float k_stamp_hilight_radius = k_stamp_cell_radius * 3 + k_stamp_cell_radius/3.0;
+    const float k_stamp_hilight_padding = k_stamp_cell_radius / 3.0f;
+    const float k_stamp_hilight_radius = k_stamp_cell_radius * (2 * k_stamp_grid_radius + 1) + k_stamp_hilight_padding;
     const int k_stamp_columns = 2;
     const float k_marg_x = 45.0f;
     const float k_marg_y = 30.0f;
     const bool k_pointy_hexes = false;
 
-    const auto k_palette = std::array<QColor, 3>{
+    const auto k_palette = std::array<QColor, jw::k_max_color_index + 1>{
         QColor::fromString("#D7191C"),
         QColor::fromString("#ABDDA4"),
         QColor::fromString("#2B83BA")
@@ -104,7 +112,7 @@ namespace {
 
         p.setRenderHint(QPainter::Antialiasing);
         p.setBrush(Qt::white);
-        p.setPen(QPen(Qt::black, 1.0));
+        p.setPen(QPen(Qt::black, k_grid_outline_width));
 
         auto cells = jw::hex_grid_cells(sz);
         for (const auto& hex : cells) {
@@ -151,7 +159,7 @@ namespace {
             const std::vector<jw::hex_grid>& stamps) {
 
         for (const auto [viewport, stamp] : rv::zip(viewports, stamps)) {
-            paint_hex_grid(p, stamp, 1, viewport);
+            paint_hex_grid(p, stamp, k_stamp_grid_radius, viewport);
         }
     }
 
@@ -190,7 +198,7 @@ namespace {
 
         std::vector<jw::hex_coords> shadow = jw::neighbors(hex, true);
 
-        p.setBrush(QColor(128, 128, 128, 96));
+        p.setBrush(k_stamp_shadow_color);
         p.setPen(QPen(Qt::NoPen));
 
         for (const auto& shadow_hex : shadow | rv::filter(is_on_hex_board)) {
@@ -208,9 +216,9 @@ namespace {
             return a;
         }
         if (a == b) {
-            return -1;
+            return k_empty_cell;
         }
-        std::unordered_set<int> set = { 0, 1, 2 };
+        std::unordered_set<int> set = rv::iota(0, jw::k_max_color_index + 1) | r::to<std::unordered_set<int>>();
         set.erase(a);
         set.erase(b);
         return *set.begin();
@@ -223,8 +231,8 @@ namespace {
             if (!is_on_hex_board(board_hex)) {
                 continue;
             }
-            int stamp_cell = stamp.contains(offset) ? stamp.at(offset) : -1;
-            int board_cell = board.contains(board_hex) ? board.at(board_hex) : -1;
+            int stamp_cell = stamp.contains(offset) ? stamp.at(offset) : k_empty_cell;
+            int board_cell = board.contains(board_hex) ? board.at(board_hex) : k_empty_cell;
             auto new_cell = three_color_xor(stamp_cell, board_cell);
             if (new_cell >= 0) {
                 board[board_hex] = new_cell;
@@ -258,7 +266,7 @@ void jw::game_board::paintEvent(QPaintEvent*) {
     const auto& curr_stamp = state_->state.current_stamp_;
     if (curr_stamp) {
         paint_stamp_selection_hilite(
-            p, *curr_stamp, stamps_viewports_, Qt::black, 3.0f
+            p, *curr_stamp, stamps_viewports_, Qt::black, k_selected_stamp_outline_width
         );
     }
 
@@ -276,7 +284,7 @@ void jw::game_board::paintEvent(QPaintEvent*) {
                         return;
                     }
                     paint_stamp_selection_hilite(
-                        p, stamp_index, stamps_viewports_, Qt::white, 1.0f
+                        p, stamp_index, stamps_viewports_, Qt::white, k_hovered_stamp_outline_width
                     );
                 }
             },
