@@ -18,7 +18,10 @@ namespace jw {
         float y;
     };
 
-    struct hex_grid_display_params {
+    point operator+(const point& lhs, const point& rhs);
+    point operator-(const point& lhs, const point& rhs);
+
+    struct hex_grid_viewport {
         point origin; // screen location of the center hex{0,0}...
         float hex_radius;
         bool pointy_top;
@@ -50,10 +53,10 @@ namespace jw {
     using hex_grid = hex_map<int>;
 
     // returns the center of the hex in pixels...
-    point hex_to_screen_loc(const hex_coords& hex, const hex_grid_display_params& params);
-    hex_coords screen_loc_to_hex(const point& pt, const hex_grid_display_params& params);
+    point hex_to_screen_loc(const hex_coords& hex, const hex_grid_viewport& params);
+    hex_coords screen_loc_to_hex(const point& pt, const hex_grid_viewport& params);
     std::array<point, 6> hexagon_vertices(
-        const hex_coords& hex, const hex_grid_display_params& params
+        const hex_coords& hex, const hex_grid_viewport& params
     );
     std::array<hex_coords, 6> neighbors(const hex_coords& hex);
     hex_set hex_grid_cells(int sz);

@@ -20,6 +20,8 @@ namespace {
     
     const int k_board_sz = 4;
     const float k_cell_sz = 45.0f;
+    const float k_stamp_cell_radius = 30.0f;
+    const float k_stamp_hilight_radius = k_stamp_cell_radius * 3 + k_stamp_cell_radius/3.0;
     const int k_stamp_columns = 2;
     const float k_marg_x = 45.0f;
     const float k_marg_y = 30.0f;
@@ -39,7 +41,18 @@ namespace {
         };
     }
 
-    jw::hex_grid_display_params k_params{
+    QPointF to_qt_point(const jw::point& pt) {
+        return {
+            pt.x, pt.y
+        };
+    }
+
+    float distance(const jw::point& a, const jw::point& b) {
+        auto diff = a - b;
+        return std::sqrt(diff.x * diff.x + diff.y * diff.y);
+    }
+
+    jw::hex_grid_viewport k_params{
         jw::point{ static_cast<float>(jw::k_board_hgt) / 2.0f,
             static_cast<float>(jw::k_board_hgt) / 2.0f 
         },
@@ -53,7 +66,7 @@ namespace {
     }
 
     QPolygonF cell_polygon(const jw::hex_coords& hex,
-            const jw::hex_grid_display_params& params) {
+            const jw::hex_grid_viewport& params) {
         return jw::hexagon_vertices(hex, params) | rv::transform(
             [](const auto& pt)->QPointF {
                 return { pt.x, pt.y };
@@ -61,8 +74,12 @@ namespace {
         ) | r::to<QPolygonF>();
     }
 
+    QRectF pad(QPointF p, float amount) {
+        return QRectF(p.x() - amount, p.y() - amount, 2.0f * amount, 2.0f * amount);
+    }
+
     void paint_tiles(QPainter& p, const jw::hex_grid& tiles,
-            const jw::hex_grid_display_params& params) {
+            const jw::hex_grid_viewport& params) {
 
         static std::vector<QBrush> palette;
         if (palette.empty()) {
@@ -83,7 +100,7 @@ namespace {
     }
 
     void paint_hex_grid(QPainter& p, const jw::hex_grid& tiles, int sz, 
-            const jw::hex_grid_display_params& params) {
+            const jw::hex_grid_viewport& params) {
 
         p.setRenderHint(QPainter::Antialiasing);
         p.setBrush(Qt::white);
@@ -97,9 +114,23 @@ namespace {
         paint_tiles(p, tiles, params);
     }
 
-    void draw_stamps(QPainter& p, const std::vector<jw::hex_grid>& stamps) {
+    jw::hex_grid_viewport make_nth_stamp_viewport(int i, float left, float top, 
+            float col_width, float row_height, float offset_x, float offset_y) {
 
-        auto n = static_cast<int>(stamps.size());
+        auto col = i % k_stamp_columns;
+        auto row = i / k_stamp_columns;
+        auto x = left + (col * col_width) + offset_x;
+        auto y = top + (row * row_height) + offset_y;
+
+        return jw::hex_grid_viewport{
+            jw::point{ x, y },
+            k_stamp_cell_radius,
+            k_pointy_hexes
+        };
+
+    }
+
+    std::vector<jw::hex_grid_viewport> make_stamp_viewports(int n) {
         int rows = n / k_stamp_columns + (n % k_stamp_columns != 0);
         auto left = jw::k_board_hgt + k_marg_x;
         auto top = k_marg_y;
@@ -108,23 +139,24 @@ namespace {
         auto offset_x = col_width / 2.0f;
         auto offset_y = row_height / 2.0f;
 
-        for (int i = 0; i < n; ++i) {
-            auto col = i % k_stamp_columns;
-            auto row = i / k_stamp_columns;
-            auto x = left + (col * col_width) + offset_x;
-            auto y = top + (row * row_height) + offset_y;
+        return rv::iota(0, n) | rv::transform(
+            [&](int i) {
+                return make_nth_stamp_viewport(i, left, top, col_width, row_height,
+                    offset_x, offset_y);
+            }
+        ) | r::to<std::vector>();
+    }
 
-            auto stamp_params = jw::hex_grid_display_params{
-                jw::point{ x, y },
-                30.0,
-                k_pointy_hexes
-            };
+    void paint_stamps(QPainter& p, const std::vector<jw::hex_grid_viewport>& viewports,
+            const std::vector<jw::hex_grid>& stamps) {
 
-            paint_hex_grid(p, stamps.at(i), 1, stamp_params);
+        for (const auto [viewport, stamp] : rv::zip(viewports, stamps)) {
+            paint_hex_grid(p, stamp, 1, viewport);
         }
     }
 
-    std::optional<jw::hover_state> item_at_point(QPoint pt) {
+    std::optional<jw::hover_state> item_at_point(QPoint pt,
+            const std::vector<jw::hex_grid_viewport>& viewports) {
         auto current_cell = jw::screen_loc_to_hex(
             from_qt_point(pt), k_params
         );
@@ -133,7 +165,41 @@ namespace {
             return current_cell;
         }
 
+        for (const auto& [i,stamp] : rv::enumerate(viewports)) {
+            if (distance(stamp.origin, from_qt_point(pt)) < k_stamp_hilight_radius) {
+                return static_cast<int>(i);
+            }
+        }
+
         return {};
+    }
+
+    void paint_stamp_selection_hilite(QPainter& p, int stamp_index, 
+            const std::vector<jw::hex_grid_viewport>& stamps,
+            QColor color, float thickness) {
+        p.setBrush(Qt::NoBrush);
+        p.setPen(QPen(color, thickness));
+        QRectF hilite = pad(
+            to_qt_point(stamps[stamp_index].origin),
+            k_stamp_hilight_radius
+        );
+        p.drawEllipse(hilite);
+    }
+
+    void paint_stamp_hilite(QPainter& p, const jw::hex_coords& hex) {
+        std::vector<jw::hex_coords> shadow;
+        shadow.push_back(hex);
+        for (const auto h : jw::neighbors(hex)) {
+            if (is_on_hex_board(h)) {
+                shadow.push_back(h);
+            }
+        }
+        p.setBrush(QColor(128, 128, 128, 96));
+        p.setPen(QPen(Qt::NoPen));
+        for (const auto& shadow_hex : shadow) {
+            auto poly = cell_polygon(shadow_hex, k_params);
+            p.drawPolygon(poly);
+        }
     }
 }
 
@@ -142,6 +208,7 @@ jw::game_board::game_board(QWidget* parent) : QWidget(parent) {
     setMouseTracking(true);
 
 }
+
 
 void jw::game_board::paintEvent(QPaintEvent*) {
 
@@ -154,24 +221,37 @@ void jw::game_board::paintEvent(QPaintEvent*) {
     }
 
     paint_hex_grid(p, state_->state.current_tiles_, k_board_sz, k_params);
-    draw_stamps(p, state_->lvl_def.stamps);
+    paint_stamps(p, stamps_viewports_, state_->lvl_def.stamps);
+
+    const auto& curr_stamp = state_->state.current_stamp_;
+    if (curr_stamp) {
+        paint_stamp_selection_hilite(
+            p, *curr_stamp, stamps_viewports_, Qt::black, 3.0f
+        );
+    }
 
     if (hover_item_) {
         std::visit(
             overloaded{
                 [&](const hex_coords& hex) {
-                    p.setBrush(Qt::gray);
-                    p.setPen(QPen(Qt::black, 1.0));
-                    auto poly = cell_polygon(hex, k_params);
-                    p.drawPolygon(poly);
+                    if (!curr_stamp) {
+                        return;
+                    }
+                    paint_stamp_hilite(p, hex);
                 },
                 [&](int stamp_index) {
-
+                    if (curr_stamp && *curr_stamp == stamp_index) {
+                        return;
+                    }
+                    paint_stamp_selection_hilite(
+                        p, stamp_index, stamps_viewports_, Qt::white, 1.0f
+                    );
                 }
             },
             *hover_item_
         );
     }
+
 }
 
 void jw::game_board::set(const flipper_level& lvl) {
@@ -183,14 +263,14 @@ void jw::game_board::set(const flipper_level& lvl) {
             std::nullopt
         }
     };
+    stamps_viewports_ = make_stamp_viewports(lvl.stamps.size());
     update();
 
 }
 
 void jw::game_board::mouseMoveEvent(QMouseEvent* event) {
 
-    hover_item_ = item_at_point(event->position().toPoint());
-
+    hover_item_ = item_at_point(event->position().toPoint(), stamps_viewports_);
     update();
 }
 
@@ -201,6 +281,23 @@ void jw::game_board::leaveEvent(QEvent*) {
 
 void jw::game_board::mousePressEvent(QMouseEvent* event) {
     QWidget::mousePressEvent(event);
+    if (hover_item_) {
+        std::visit(
+            overloaded{
+                [&](const hex_coords& hex) {
+                    //apply stamp
+                },
+                [&](int stamp_index) {
+                    if (!state_) {
+                        return;
+                    }
+                    state_->state.current_stamp_ = stamp_index;
+                }
+            },
+            *hover_item_
+        );
+        update();
+    }
 }
 
 

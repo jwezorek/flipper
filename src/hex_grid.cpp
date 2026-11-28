@@ -18,7 +18,15 @@ size_t jw::detail::hash_combine(size_t seed, int v) {
     return seed ^ (std::hash<int>{}(v) + 0x9e3779b9u + (seed << 6) + (seed >> 2));
 }
 
-jw::point jw::hex_to_screen_loc(const hex_coords& hex, const hex_grid_display_params& params) {
+jw::point jw::operator+(const point& lhs, const point& rhs) {
+    return { lhs.x + rhs.x, lhs.y + rhs.y };
+}
+
+jw::point jw::operator-(const point& lhs, const point& rhs) {
+    return { lhs.x - rhs.x, lhs.y - rhs.y };
+}
+
+jw::point jw::hex_to_screen_loc(const hex_coords& hex, const hex_grid_viewport& params) {
     const double q = hex.q;
     const double r = hex.r;
     const double x = params.pointy_top ? sqrt3 * (q + r / 2) : 1.5 * q;
@@ -29,7 +37,7 @@ jw::point jw::hex_to_screen_loc(const hex_coords& hex, const hex_grid_display_pa
     };
 }
 
-jw::hex_coords jw::screen_loc_to_hex(const point& pt, const hex_grid_display_params& params) {
+jw::hex_coords jw::screen_loc_to_hex(const point& pt, const hex_grid_viewport& params) {
     const double x = (static_cast<double>(pt.x) - params.origin.x) / params.hex_radius;
     const double y = (static_cast<double>(pt.y) - params.origin.y) / params.hex_radius;
     const double q = params.pointy_top ? x / sqrt3 - y / 3 : 2 * x / 3;
@@ -52,7 +60,7 @@ jw::hex_coords jw::screen_loc_to_hex(const point& pt, const hex_grid_display_par
 }
 
 std::array<jw::point, 6> jw::hexagon_vertices(const hex_coords& hex,
-        const hex_grid_display_params& params) {
+        const hex_grid_viewport& params) {
     const point center = hex_to_screen_loc(hex, params);
     const float radius = params.hex_radius;
     const float half = radius / 2;

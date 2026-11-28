@@ -17,6 +17,7 @@ namespace jw {
 
         std::optional<level_state> state_;
         std::optional<hover_state> hover_item_;
+        std::vector<hex_grid_viewport> stamps_viewports_;
 
     protected:
         void mouseMoveEvent(QMouseEvent* event) override;
