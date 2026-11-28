@@ -187,18 +187,50 @@ namespace {
     }
 
     void paint_stamp_hilite(QPainter& p, const jw::hex_coords& hex) {
-        std::vector<jw::hex_coords> shadow;
-        shadow.push_back(hex);
-        for (const auto h : jw::neighbors(hex)) {
-            if (is_on_hex_board(h)) {
-                shadow.push_back(h);
-            }
-        }
+
+        std::vector<jw::hex_coords> shadow = jw::neighbors(hex, true);
+
         p.setBrush(QColor(128, 128, 128, 96));
         p.setPen(QPen(Qt::NoPen));
+
         for (const auto& shadow_hex : shadow) {
             auto poly = cell_polygon(shadow_hex, k_params);
             p.drawPolygon(poly);
+        }
+
+    }
+
+    int three_color_xor(int a, int b) {
+        if (a < 0) {
+            return b;
+        }
+        if (b < 0) {
+            return a;
+        }
+        if (a == b) {
+            return -1;
+        }
+        std::unordered_set<int> set = { 0, 1, 2 };
+        set.erase(a);
+        set.erase(b);
+        return *set.begin();
+    }
+
+    void apply_stamp(const jw::hex_coords& hex, jw::hex_grid& board, const jw::hex_grid& stamp) {
+        auto neighborhood = jw::neighbors({0,0}, true);
+        for (const auto& offset : neighborhood) {
+            auto board_hex = hex + offset;
+            if (!is_on_hex_board(board_hex)) {
+                continue;
+            }
+            int stamp_cell = stamp.contains(offset) ? stamp.at(offset) : -1;
+            int board_cell = board.contains(board_hex) ? board.at(board_hex) : -1;
+            auto new_cell = three_color_xor(stamp_cell, board_cell);
+            if (new_cell >= 0) {
+                board[board_hex] = new_cell;
+            } else {
+                board.erase(board_hex);
+            }
         }
     }
 }
@@ -281,16 +313,26 @@ void jw::game_board::leaveEvent(QEvent*) {
 
 void jw::game_board::mousePressEvent(QMouseEvent* event) {
     QWidget::mousePressEvent(event);
+
+    if (!state_) {
+        return;
+    }
+
     if (hover_item_) {
         std::visit(
             overloaded{
                 [&](const hex_coords& hex) {
-                    //apply stamp
-                },
-                [&](int stamp_index) {
-                    if (!state_) {
+                    if (!state_->state.current_stamp_) {
                         return;
                     }
+                    apply_stamp(
+                        hex,
+                        state_->state.current_tiles_,
+                        state_->lvl_def.stamps.at(*state_->state.current_stamp_)
+                    );
+
+                },
+                [&](int stamp_index) {
                     state_->state.current_stamp_ = stamp_index;
                 }
             },

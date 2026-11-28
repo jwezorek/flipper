@@ -26,6 +26,14 @@ jw::point jw::operator-(const point& lhs, const point& rhs) {
     return { lhs.x - rhs.x, lhs.y - rhs.y };
 }
 
+jw::hex_coords jw::operator+(const hex_coords& lhs, const hex_coords& rhs) {
+    return { lhs.q + rhs.q, lhs.r + rhs.r };
+}
+
+jw::hex_coords jw::operator-(const hex_coords& lhs, const hex_coords& rhs) {
+    return { lhs.q - rhs.q, lhs.r - rhs.r };
+}
+
 jw::point jw::hex_to_screen_loc(const hex_coords& hex, const hex_grid_viewport& params) {
     const double q = hex.q;
     const double r = hex.r;
@@ -79,10 +87,14 @@ std::array<jw::point, 6> jw::hexagon_vertices(const hex_coords& hex,
     return vertices;
 }
 
-std::array<jw::hex_coords, 6> jw::neighbors(const hex_coords& hex) {
+std::vector<jw::hex_coords> jw::neighbors(const hex_coords& hex, bool include_center) {
     const auto [q, r] = hex;
-    return {{{q + 1, r}, {q, r + 1}, {q - 1, r + 1},
+    std::vector<jw::hex_coords> cells = {{{q + 1, r}, {q, r + 1}, {q - 1, r + 1},
              {q - 1, r}, {q, r - 1}, {q + 1, r - 1}}};
+    if (include_center) {
+        cells.push_back(hex);
+    }
+    return cells;
 }
 
 jw::hex_set jw::hex_grid_cells(int n) {

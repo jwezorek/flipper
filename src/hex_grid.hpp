@@ -38,6 +38,9 @@ namespace jw {
         }
     };
 
+    hex_coords operator+(const hex_coords& lhs, const hex_coords& rhs);
+    hex_coords operator-(const hex_coords& lhs, const hex_coords& rhs);
+
     struct hash_hex {
         inline size_t operator()(const hex_coords& h) const {
             const size_t seed = detail::hash_combine(0, h.q);
@@ -58,7 +61,7 @@ namespace jw {
     std::array<point, 6> hexagon_vertices(
         const hex_coords& hex, const hex_grid_viewport& params
     );
-    std::array<hex_coords, 6> neighbors(const hex_coords& hex);
+    std::vector<hex_coords> neighbors(const hex_coords& hex, bool include_center = false);
     hex_set hex_grid_cells(int sz);
 
 }
