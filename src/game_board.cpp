@@ -193,7 +193,7 @@ namespace {
         p.setBrush(QColor(128, 128, 128, 96));
         p.setPen(QPen(Qt::NoPen));
 
-        for (const auto& shadow_hex : shadow) {
+        for (const auto& shadow_hex : shadow | rv::filter(is_on_hex_board)) {
             auto poly = cell_polygon(shadow_hex, k_params);
             p.drawPolygon(poly);
         }
