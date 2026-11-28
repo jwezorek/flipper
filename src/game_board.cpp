@@ -23,17 +23,17 @@ namespace {
     constexpr float k_grid_outline_width = 1.0f;
     constexpr float k_selected_stamp_outline_width = 3.0f;
     constexpr float k_hovered_stamp_outline_width = 1.0f;
-    const QColor k_stamp_shadow_color(0, 0, 0, 128);
-
-    const int k_board_sz = 4;
-    const float k_cell_sz = 45.0f;
-    const float k_stamp_cell_radius = 30.0f;
-    const float k_stamp_hilight_padding = k_stamp_cell_radius / 3.0f;
-    const float k_stamp_hilight_radius = k_stamp_cell_radius * (2 * k_stamp_grid_radius + 1) + k_stamp_hilight_padding;
-    const int k_stamp_columns = 2;
-    const float k_marg_x = 45.0f;
-    const float k_marg_y = 30.0f;
-    const bool k_pointy_hexes = false;
+    constexpr QColor k_stamp_shadow_color(0, 0, 0, 128);
+    constexpr int k_board_sz = 4;
+    constexpr float k_cell_sz = 45.0f;
+    constexpr float k_stamp_cell_radius = 30.0f;
+    constexpr float k_stamp_hilight_padding = k_stamp_cell_radius / 3.0f;
+    constexpr float k_stamp_hilight_radius = 
+        k_stamp_cell_radius * (2 * k_stamp_grid_radius + 1) + k_stamp_hilight_padding;
+    constexpr int k_stamp_columns = 2;
+    constexpr float k_marg_x = 45.0f;
+    constexpr float k_marg_y = 30.0f;
+    constexpr bool k_pointy_hexes = false;
 
     const auto k_palette = std::array<QColor, jw::k_max_color_index + 1>{
         QColor::fromString("#D7191C"),
