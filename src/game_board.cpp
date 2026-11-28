@@ -194,7 +194,8 @@ namespace {
         p.drawEllipse(hilite);
     }
 
-    void paint_stamp_hilite(QPainter& p, const jw::hex_coords& hex) {
+    void paint_stamp_hilite(QPainter& p, const jw::hex_coords& hex,
+            const jw::hex_grid& stamp) {
 
         std::vector<jw::hex_coords> shadow = jw::neighbors(hex, true);
 
@@ -209,35 +210,32 @@ namespace {
     }
 
     int three_color_xor(int a, int b) {
-        if (a < 0) {
-            return b;
-        }
-        if (b < 0) {
-            return a;
-        }
-        if (a == b) {
-            return k_empty_cell;
-        }
-        std::unordered_set<int> set = rv::iota(0, jw::k_max_color_index + 1) | r::to<std::unordered_set<int>>();
-        set.erase(a);
-        set.erase(b);
-        return *set.begin();
+        // Encode empty as 0 and the three colors as 1, 2, 3 for bitwise XOR.
+        return ((a + 1) ^ (b + 1)) - 1;
     }
 
-    void apply_stamp(const jw::hex_coords& hex, jw::hex_grid& board, const jw::hex_grid& stamp) {
-        auto neighborhood = jw::neighbors({0,0}, true);
-        for (const auto& offset : neighborhood) {
+    jw::hex_grid place_stamp(const jw::hex_coords& hex, const jw::hex_grid& stamp) {
+        jw::hex_grid placed_stamp;
+        auto neighborhood = jw::neighbors({ 0,0 }, true);
+        for (const auto& offset : neighborhood | 
+                rv::filter([&](auto h) {return stamp.contains(h); })) {
             auto board_hex = hex + offset;
             if (!is_on_hex_board(board_hex)) {
                 continue;
             }
-            int stamp_cell = stamp.contains(offset) ? stamp.at(offset) : k_empty_cell;
-            int board_cell = board.contains(board_hex) ? board.at(board_hex) : k_empty_cell;
+            placed_stamp[board_hex] = stamp.at(offset);
+        }
+        return placed_stamp;
+    }
+
+    void apply_stamp(const jw::hex_coords& hex, jw::hex_grid& board, const jw::hex_grid& stamp) {
+        for (const auto& [loc, stamp_cell] : place_stamp(hex, stamp)) {
+            int board_cell = board.contains(loc) ? board.at(loc) : k_empty_cell;
             auto new_cell = three_color_xor(stamp_cell, board_cell);
             if (new_cell >= 0) {
-                board[board_hex] = new_cell;
+                board[loc] = new_cell;
             } else {
-                board.erase(board_hex);
+                board.erase(loc);
             }
         }
     }
@@ -277,7 +275,7 @@ void jw::game_board::paintEvent(QPaintEvent*) {
                     if (!curr_stamp) {
                         return;
                     }
-                    paint_stamp_hilite(p, hex);
+                    paint_stamp_hilite(p, hex, state_->lvl_def.stamps.at(*curr_stamp));
                 },
                 [&](int stamp_index) {
                     if (curr_stamp && *curr_stamp == stamp_index) {
