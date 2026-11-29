@@ -3,7 +3,7 @@
 #include <QWidget>
 #include <optional>
 #include <variant>
-#include "level_solver.hpp"
+#include "placement.hpp"
 
 class QLabel;
 
@@ -22,7 +22,6 @@ namespace jw {
         std::optional<hover_state> hover_item_;
         std::vector<hex_grid_viewport> stamps_viewports_;
         std::vector<QLabel*> stamp_labels_;
-        std::optional<solution_move> preview_;
         QLabel* solved_message_;
         bool has_next_level_ = false;
         board_mode mode_ = board_mode::play;
@@ -38,7 +37,6 @@ namespace jw {
         void set(const flipper_level& lvl, bool has_next_level = false, board_mode mode = board_mode::play,
                  bool show_play_stamp_labels = false);
         void set_stamp_labels_visible(bool visible);
-        void set_preview(std::optional<solution_move> move);
 
     signals:
         void solved();

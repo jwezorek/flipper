@@ -4,11 +4,8 @@
 #include <QBoxLayout>
 #include <QClipboard>
 #include <QComboBox>
-#include <QDialog>
 #include <QLabel>
-#include <QListWidget>
 #include <QPushButton>
-#include <QSignalBlocker>
 #include <QtConcurrentRun>
 
 namespace {
@@ -65,34 +62,26 @@ jw::analysis_panel::analysis_panel(QWidget* parent) : QWidget(parent) {
     row->addWidget(coordinates_);
     coordinates_->setMinimumWidth(fontMetrics().horizontalAdvance(axial_text({-4, -4})) + 8);
 
-    inspector_ = new QDialog(this, Qt::Tool);
-    inspector_->setWindowTitle(tr("Solution moves"));
-    auto* layout = new QVBoxLayout(inspector_);
-    moves_ = new QListWidget(inspector_);
-    moves_->setObjectName("solutionMoves");
-    layout->addWidget(moves_);
-    inspector_->resize(320, 220);
+    moves_window_.setObjectName("solutionMoves");
+    moves_window_.setWindowTitle(tr("Solution moves"));
+    moves_window_.setReadOnly(true);
+    moves_window_.setAttribute(Qt::WA_QuitOnClose, false);
+    moves_window_.resize(400, 240);
     connect(analyze_, &QPushButton::clicked, this, [this] {
         if (worker_) {
             stop_.request_stop();
             analyze_->setEnabled(false);
         } else emit analyze_requested();
     });
-    connect(variant_, &QComboBox::currentIndexChanged, this, &analysis_panel::refresh_moves);
     connect(show_, &QPushButton::clicked, this, [this] {
-        inspector_->show();
-        inspector_->raise();
-        if (moves_->currentRow() < 0) moves_->setCurrentRow(0);
+        moves_window_.setPlainText(selected_moves_text());
+        if (moves_window_.isMinimized()) moves_window_.showNormal();
+        else moves_window_.show();
+        moves_window_.raise();
+        moves_window_.activateWindow();
     });
-    connect(inspector_, &QDialog::finished, this, [this] { moves_->setCurrentRow(-1); });
     connect(copy_, &QPushButton::clicked, this, [this] {
-        QStringList lines;
-        for (int i = 0; i < moves_->count(); ++i) lines << moves_->item(i)->text();
-        QApplication::clipboard()->setText(lines.join('\n'));
-    });
-    connect(moves_, &QListWidget::currentRowChanged, this, [this](int index) {
-        if (index < 0) emit preview_changed(std::nullopt);
-        else emit preview_changed(selected_solution().moves.at(index));
+        QApplication::clipboard()->setText(selected_moves_text());
     });
     clear(false);
 }
@@ -109,10 +98,9 @@ void jw::analysis_panel::clear(bool has_level) {
     stop_.request_stop();
     worker_ = nullptr;
     result_ = {};
-    inspector_->hide();
     variant_->setCurrentIndex(0);
     variant_->hide();
-    refresh_moves();
+    update_move_actions();
     status_->clear();
     analyze_->setText(tr("Analyze level"));
     analyze_->setEnabled(has_level);
@@ -151,25 +139,24 @@ const jw::solution& jw::analysis_panel::selected_solution() const {
 }
 
 void jw::analysis_panel::display(level_analysis result, bool finished) {
-    auto previous = selected_solution().moves;
     result_ = std::move(result);
     const bool alternatives = !result_.edge_free.moves.empty() &&
         result_.overall.moves != result_.edge_free.moves;
-    {
-        const QSignalBlocker block(variant_);
-        if (!alternatives) variant_->setCurrentIndex(0);
-        variant_->setVisible(alternatives);
-    }
+    if (!alternatives) variant_->setCurrentIndex(0);
+    variant_->setVisible(alternatives);
     status_->setText(summary(result_, finished));
-    if (previous != selected_solution().moves) refresh_moves();
+    update_move_actions();
 }
 
-void jw::analysis_panel::refresh_moves() {
-    moves_->clear();
-    emit preview_changed(std::nullopt);
+QString jw::analysis_panel::selected_moves_text() const {
+    QStringList lines;
     const auto& steps = selected_solution().moves;
-    for (std::size_t i = 0; i < steps.size(); ++i) moves_->addItem(move_text(i, steps[i]));
-    show_->setEnabled(!steps.empty());
-    copy_->setEnabled(!steps.empty());
-    if (inspector_->isVisible() && !steps.empty()) moves_->setCurrentRow(0);
+    for (std::size_t i = 0; i < steps.size(); ++i) lines << move_text(i, steps[i]);
+    return lines.join('\n');
+}
+
+void jw::analysis_panel::update_move_actions() {
+    const bool has_moves = !selected_solution().moves.empty();
+    show_->setEnabled(has_moves);
+    copy_->setEnabled(has_moves);
 }

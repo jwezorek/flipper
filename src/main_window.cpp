@@ -2,7 +2,9 @@
 #include "edit_mode.hpp"
 #include "analysis_panel.hpp"
 #include <QBoxLayout>
+#include <QCheckBox>
 #include <QKeyEvent>
+#include <QLabel>
 #include <QVariantAnimation>
 #include <utility>
 
@@ -20,10 +22,25 @@ jw::main_window::main_window(std::vector<flipper_level> levels, QWidget* parent,
     viewport_ = new QWidget(contents);
     viewport_->setFixedSize(k_board_wd, k_board_hgt);
     layout->addWidget(viewport_);
+    play_controls_ = new QWidget(contents);
+    auto* controls = new QHBoxLayout(play_controls_);
+    stamp_labels_ = new QCheckBox(tr("Stamp labels (S)"), play_controls_);
+    stamp_labels_->setObjectName("playStampLabels");
+    coordinates_ = new QCheckBox(tr("Coordinates (C)"), play_controls_);
+    coordinates_->setObjectName("playCoordinates");
+    play_readout_ = new QLabel(play_controls_);
+    play_readout_->setObjectName("playHoverCoordinates");
+    play_readout_->hide();
+    controls->addWidget(stamp_labels_);
+    controls->addWidget(coordinates_);
+    controls->addWidget(play_readout_);
+    controls->addStretch();
+    layout->addWidget(play_controls_);
     editor_ = new edit_mode(levels_, level_index_, path, contents);
     board_ = make_board();
-    connect(editor_->analysis(), &analysis_panel::preview_changed, this,
-            [this](std::optional<solution_move> move) { board_->set_preview(move); });
+    connect(stamp_labels_, &QCheckBox::toggled, this,
+            [this](bool checked) { board_->set_stamp_labels_visible(checked); });
+    connect(coordinates_, &QCheckBox::toggled, play_readout_, &QWidget::setVisible);
     connect(editor_, &edit_mode::level_changed, this, &main_window::refresh_level);
     connect(editor_, &edit_mode::toggle_requested, this, &main_window::toggle_editor);
     layout->addWidget(editor_);
@@ -40,25 +57,31 @@ jw::game_board* jw::main_window::make_board() {
         levels_.at(level_index_) = level;
         editor_->analysis()->clear(true);
     });
-    connect(board, &game_board::coordinates_changed, editor_->analysis(), &analysis_panel::set_coordinates);
+    connect(board, &game_board::coordinates_changed, this, [this, board](const QString& text) {
+        if (board != board_) return;
+        if (mode_ == board_mode::edit) editor_->analysis()->set_coordinates(text);
+        else play_readout_->setText(text);
+    });
     return board;
 }
 
 void jw::main_window::refresh_level() {
     editor_->refresh_controls();
+    play_controls_->setEnabled(!levels_.empty());
+    play_readout_->clear();
     board_->setVisible(!levels_.empty());
     if (!levels_.empty()) {
         board_->set(levels_[level_index_], level_index_ + 1 < levels_.size(), mode_,
-                    show_play_stamp_labels_);
+                    stamp_labels_->isChecked());
     }
 }
 
 void jw::main_window::keyPressEvent(QKeyEvent* event) {
-    if (mode_ == board_mode::play && event->key() == Qt::Key_S &&
-        event->modifiers() == Qt::NoModifier) {
+    const int key = event->key();
+    if (mode_ == board_mode::play && !levels_.empty() && event->modifiers() == Qt::NoModifier &&
+        (key == Qt::Key_S || key == Qt::Key_C)) {
         if (!event->isAutoRepeat()) {
-            show_play_stamp_labels_ = !show_play_stamp_labels_;
-            board_->set_stamp_labels_visible(show_play_stamp_labels_);
+            (key == Qt::Key_S ? stamp_labels_ : coordinates_)->toggle();
         }
         event->accept();
         return;
@@ -70,6 +93,7 @@ void jw::main_window::toggle_editor() {
     const bool editing = mode_ != board_mode::edit;
     mode_ = editing ? board_mode::edit : board_mode::play;
     editor_->setVisible(editing);
+    play_controls_->setVisible(!editing);
     refresh_level();
     centralWidget()->layout()->activate();
     adjustSize();

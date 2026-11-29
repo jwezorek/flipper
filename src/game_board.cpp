@@ -242,14 +242,6 @@ void jw::game_board::paintEvent(QPaintEvent*) {
     paint_hex_grid(p, state_->lvl_def.target, k_board_sz, k_target_hud_params);
     paint_stamps(p, stamps_viewports_, state_->lvl_def.stamps);
 
-    if (preview_) {
-        paint_stamp_selection_hilite(p, static_cast<int>(preview_->stamp), stamps_viewports_,
-                                     Qt::black, k_selected_stamp_outline_width);
-        p.setBrush(Qt::NoBrush);
-        p.setPen(QPen(Qt::black, 4));
-        p.drawPolygon(cell_polygon(preview_->center, k_params, 0.9));
-    }
-
     const auto& curr_stamp = state_->state.current_stamp_;
     if (curr_stamp) {
         paint_stamp_selection_hilite(
@@ -313,7 +305,6 @@ void jw::game_board::set(const flipper_level& lvl, bool has_next_level, board_mo
                     qRound(viewport.origin.y + k_stamp_highlight_scale * viewport.hex_radius));
     }
     set_stamp_labels_visible(mode == board_mode::edit || show_play_stamp_labels);
-    preview_.reset();
     emit coordinates_changed({});
     hover_item_.reset();
     has_next_level_ = has_next_level;
@@ -331,21 +322,14 @@ void jw::game_board::set_stamp_labels_visible(bool visible) {
     for (auto* label : stamp_labels_) label->setVisible(visible);
 }
 
-void jw::game_board::set_preview(std::optional<solution_move> move) {
-    preview_ = move;
-    update();
-}
-
 void jw::game_board::mouseMoveEvent(QMouseEvent* event) {
 
-    if (state_ && mode_ == board_mode::edit) {
-        const auto position = from_qt_point(event->position().toPoint());
-        auto cell = screen_loc_to_hex(position, k_params);
-        if (!board_cells().contains(cell)) cell = screen_loc_to_hex(position, k_target_hud_params);
-        emit coordinates_changed(board_cells().contains(cell) ? axial_text(cell) : QString{});
-        return;
-    }
-    if (!state_ || state_->state.is_solved_) return;
+    if (!state_) return;
+    const auto position = from_qt_point(event->position().toPoint());
+    auto cell = screen_loc_to_hex(position, k_params);
+    if (!board_cells().contains(cell)) cell = screen_loc_to_hex(position, k_target_hud_params);
+    emit coordinates_changed(board_cells().contains(cell) ? axial_text(cell) : QString{});
+    if (mode_ == board_mode::edit || state_->state.is_solved_) return;
     hover_item_ = item_at_point(event->position().toPoint(), stamps_viewports_);
     update();
 }

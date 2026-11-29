@@ -1,8 +1,9 @@
 #include "main_window.hpp"
 #include "level_solver.hpp"
 #include <QClipboard>
+#include <QCheckBox>
 #include <QComboBox>
-#include <QListWidget>
+#include <QPlainTextEdit>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPointer>
@@ -21,12 +22,66 @@ namespace {
         QTest::mouseMove(&board, position);
         QTest::mouseClick(&board, Qt::LeftButton, Qt::NoModifier, position);
     }
+
+    QPlainTextEdit* visible_moves_window() {
+        for (auto* widget : QApplication::topLevelWidgets()) {
+            if (widget->isVisible() && widget->objectName() == "solutionMoves")
+                return qobject_cast<QPlainTextEdit*>(widget);
+        }
+        return nullptr;
+    }
 }
 
 class level_tests : public QObject {
     Q_OBJECT
 
 private slots:
+    void toggles_play_coordinates_independently_of_stamp_labels() {
+        const jw::hex_grid pink{{{0, 0}, 0}};
+        const jw::flipper_level level{{}, pink, {pink}};
+        jw::main_window window({level, level});
+        window.show();
+        QPointer<jw::game_board> board = window.findChild<jw::game_board*>();
+        auto* labels = window.findChild<QCheckBox*>("playStampLabels");
+        auto* coordinates = window.findChild<QCheckBox*>("playCoordinates");
+        auto* readout = window.findChild<QLabel*>("playHoverCoordinates");
+        QVERIFY(board && labels && coordinates && readout);
+        QVERIFY(labels->isVisible() && coordinates->isVisible());
+        QVERIFY(!labels->isChecked() && !coordinates->isChecked());
+        QTest::mouseMove(board, {538, 243});
+        QVERIFY(!readout->isVisible());
+        QTest::keyClick(board, Qt::Key_C);
+        QVERIFY(coordinates->isChecked() && readout->isVisible());
+        const QString axial = QStringLiteral("q = 1, r = \u22122");
+        QCOMPARE(readout->text(), axial);
+        QVERIFY(!labels->isChecked());
+        QTest::mouseMove(board, {100, 90});
+        QCOMPARE(readout->text(), QString("q = 0, r = 0"));
+        QTest::mouseMove(board, {115, 64});
+        QCOMPARE(readout->text(), axial);
+        QTest::mouseMove(board, first_stamp);
+        QVERIFY(readout->text().isEmpty());
+        labels->click();
+        QVERIFY(board->findChild<QLabel*>("stampLabel1")->isVisible());
+        coordinates->click();
+        QVERIFY(!readout->isVisible() && labels->isChecked());
+        QTest::keyClick(board, Qt::Key_C);
+        QTest::keyClick(board, Qt::Key_E);
+        QVERIFY(!coordinates->isVisible() && !labels->isVisible() && !readout->isVisible());
+        QTest::keyClick(board, Qt::Key_E);
+        QVERIFY(readout->isVisible() && labels->isChecked());
+        click(*board, first_stamp);
+        click(*board, center);
+        click(*board, center);
+        QTRY_VERIFY(board.isNull());
+        auto* next = window.findChild<jw::game_board*>();
+        QTest::mouseMove(next, {538, 243});
+        QCOMPARE(readout->text(), axial);
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(next, &leave);
+        QVERIFY(readout->text().isEmpty());
+    }
+
     void toggles_stamp_labels_only_in_play() {
         const jw::hex_grid pink{{{0, 0}, 0}};
         const jw::flipper_level level{{}, {{{0, 0}, 0}, {{0, -1}, 0}}, {pink, {}}};
@@ -153,20 +208,27 @@ private slots:
         const auto before = board->grab().toImage();
         QSignalSpy edits(board, &jw::game_board::level_edited);
         show->click();
-        auto* moves = window.findChild<QListWidget*>("solutionMoves");
-        QVERIFY(moves && moves->isVisible());
-        QCOMPARE(moves->count(), 1);
-        moves->setCurrentRow(0);
-        copy->click();
+        auto* moves = visible_moves_window();
+        QVERIFY(moves && moves->isReadOnly());
+        QCOMPARE(moves->windowType(), Qt::Window);
+        QCOMPARE(moves->windowModality(), Qt::NonModal);
+        moves->selectAll();
+        moves->copy();
         const auto line = "1. Stamp 2 at (" + axial + ")";
-        QCOMPARE(moves->item(0)->text(), line);
         QCOMPARE(QApplication::clipboard()->text(), line);
-        const auto after = board->grab().toImage();
-        QVERIFY(after.copy(QRect(board_hex - QPoint(46, 40), QSize(92, 80))) !=
-                before.copy(QRect(board_hex - QPoint(46, 40), QSize(92, 80))));
-        const QRect stamp_region(1060, 250, 213, 220);
-        QVERIFY(after.copy(stamp_region) != before.copy(stamp_region));
+        copy->click();
+        QCOMPARE(moves->toPlainText(), line);
+        QCOMPARE(QApplication::clipboard()->text(), line);
+        QCOMPARE(board->grab().toImage(), before);
         QCOMPARE(edits.count(), 0);
+        QTest::keyClick(&window, Qt::Key_E);
+        QVERIFY(moves->isVisible() && !show->isVisible());
+        QSignalSpy solved(board, &jw::game_board::solved);
+        click(*board, {1167, 360});
+        click(*board, board_hex);
+        QCOMPARE(solved.count(), 1);
+        QCOMPARE(moves->toPlainText(), line);
+        QTest::keyClick(&window, Qt::Key_E);
         window.findChild<QPushButton*>("removeStamp")->click();
         QVERIFY(!board->findChild<QLabel*>("stampLabel2"));
         QVERIFY(!copy->isEnabled() && !show->isEnabled());
@@ -194,24 +256,29 @@ private slots:
         auto* copy = window.findChild<QPushButton*>("copyMoves");
         auto* show = window.findChild<QPushButton*>("showMoves");
         auto* level = window.findChild<QSpinBox*>("levelNumber");
-        auto* moves = window.findChild<QListWidget*>("solutionMoves");
-        QVERIFY(analyze && status && variant && copy && show && level && moves);
+        QVERIFY(analyze && status && variant && copy && show && level);
         analyze->click();
         QTRY_COMPARE(status->text(), QStringLiteral("Minimum 1 move \u00b7 2 without edge effects"));
         QVERIFY(variant->isVisible());
         show->click();
+        auto* moves = visible_moves_window();
+        QVERIFY(moves);
         copy->click();
         const QString clipped = "1. Stamp 1 at (q = 4, r = 0) (clipped)";
         QCOMPARE(QApplication::clipboard()->text(), clipped);
-        QCOMPARE(moves->item(0)->text(), clipped);
+        QCOMPARE(moves->toPlainText(), clipped);
         variant->setCurrentIndex(1);
         copy->click();
         const auto lines = QApplication::clipboard()->text().split('\n');
         QCOMPARE(lines.size(), 2);
-        QCOMPARE(moves->count(), 2);
+        QCOMPARE(moves->toPlainText(), clipped);
+        moves->close();
+        QVERIFY(!moves->isVisible());
+        show->click();
+        QVERIFY(moves->isVisible());
+        QCOMPARE(moves->toPlainText(), lines.join('\n'));
         QStringList stamps;
         for (int i = 0; i < 2; ++i) {
-            QCOMPARE(moves->item(i)->text(), lines[i]);
             QVERIFY(lines[i].startsWith(QString::number(i + 1) + ". "));
             QVERIFY(lines[i].endsWith(" at (q = 4, r = 0)"));
             stamps << lines[i].section(' ', 1, 2);
@@ -219,7 +286,8 @@ private slots:
         stamps.sort();
         QCOMPARE(stamps, QStringList({"Stamp 2", "Stamp 3"}));
         level->setValue(2);
-        QVERIFY(!moves->isVisible() && !variant->isVisible());
+        QVERIFY(moves->isVisible() && !variant->isVisible());
+        QCOMPARE(moves->toPlainText(), lines.join('\n'));
         QVERIFY(!window.findChild<QLabel*>("stampLabel2"));
         analyze->click();
         QTRY_COMPARE(status->text(), QStringLiteral("Minimum 1 move \u00b7 Edge effects required"));

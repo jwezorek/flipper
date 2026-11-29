@@ -3,11 +3,10 @@
 #include "level_solver.hpp"
 #include <QWidget>
 #include <QFutureWatcher>
+#include <QPlainTextEdit>
 
 class QComboBox;
-class QDialog;
 class QLabel;
-class QListWidget;
 class QPushButton;
 
 namespace jw {
@@ -22,11 +21,11 @@ namespace jw {
 
     signals:
         void analyze_requested();
-        void preview_changed(std::optional<solution_move> move);
 
     private:
         void display(level_analysis result, bool finished);
-        void refresh_moves();
+        void update_move_actions();
+        QString selected_moves_text() const;
         const solution& selected_solution() const;
 
         QPushButton* analyze_;
@@ -35,8 +34,7 @@ namespace jw {
         QLabel* status_;
         QLabel* coordinates_;
         QComboBox* variant_;
-        QDialog* inspector_;
-        QListWidget* moves_;
+        QPlainTextEdit moves_window_;
         QFutureWatcher<level_analysis>* worker_ = nullptr;
         std::stop_source stop_;
         level_analysis result_;

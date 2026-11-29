@@ -3,6 +3,8 @@
 #include <QMainWindow>
 #include "game_board.hpp"
 
+class QCheckBox;
+
 /*------------------------------------------------------------------------------------------------*/
 
 namespace jw {
@@ -31,7 +33,10 @@ namespace jw {
         std::vector<flipper_level> levels_;
         std::size_t level_index_ = 0;
         board_mode mode_ = board_mode::play;
-        bool show_play_stamp_labels_ = false;
+        QWidget* play_controls_;
+        QCheckBox* stamp_labels_;
+        QCheckBox* coordinates_;
+        QLabel* play_readout_;
         QWidget* viewport_;
         game_board* board_;
         edit_mode* editor_;
