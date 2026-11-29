@@ -1,4 +1,5 @@
 #include "game_board.hpp"
+#include "edit_mode.hpp"
 #include "main_window.hpp"
 #include "hex_grid.hpp"
 #include <QLabel>
@@ -21,15 +22,13 @@ namespace {
     };
     
     constexpr int k_empty_cell = -1;
-    constexpr int k_stamp_grid_radius = 1;
     constexpr float k_grid_outline_width = 1.0f;
     constexpr float k_selected_stamp_outline_width = 3.0f;
     constexpr float k_hovered_stamp_outline_width = 1.0f;
     constexpr QColor k_stamp_shadow_color(0, 0, 0, 128);
-    constexpr int k_board_sz = 4;
     constexpr float k_cell_sz = 45.0f;
     constexpr float k_stamp_cell_radius = 30.0f;
-    constexpr float k_stamp_highlight_scale = 2 * k_stamp_grid_radius + 1 + 1.0f / 3.0f;
+    constexpr float k_stamp_highlight_scale = 2 * jw::k_stamp_grid_radius + 1 + 1.0f / 3.0f;
     constexpr int k_stamp_columns = 2;
     constexpr float k_left_marg_x = 110.0f;
     constexpr float k_middle_marg_x = 0.0f;
@@ -76,7 +75,7 @@ namespace {
     }
 
     bool is_on_hex_board(const jw::hex_coords& hex) {
-        static auto board_cells = jw::hex_grid_cells(k_board_sz);
+        static auto board_cells = jw::hex_grid_cells(jw::k_board_sz);
         return board_cells.contains(hex);
     }
 
@@ -169,7 +168,7 @@ namespace {
             const std::vector<jw::hex_grid>& stamps) {
 
         for (const auto [viewport, stamp] : rv::zip(viewports, stamps)) {
-            paint_hex_grid(p, stamp, k_stamp_grid_radius, viewport);
+            paint_hex_grid(p, stamp, jw::k_stamp_grid_radius, viewport);
         }
     }
 
@@ -347,37 +346,6 @@ void jw::game_board::leaveEvent(QEvent*) {
     update();
 }
 
-void jw::game_board::edit_at(point position) {
-    auto cycle_cell = [this](hex_grid& grid, hex_coords cell) {
-        auto [it, inserted] = grid.try_emplace(cell, 0);
-        if (!inserted && ++it->second > k_max_color_index) {
-            grid.erase(it);
-        }
-        emit level_edited(state_->lvl_def);
-        update();
-    };
-
-    auto& level = state_->lvl_def;
-    const auto initial = screen_loc_to_hex(position, k_params);
-    if (is_on_hex_board(initial)) {
-        cycle_cell(level.initial_configuration, initial);
-        return;
-    }
-    const auto target = screen_loc_to_hex(position, k_target_hud_params);
-    if (is_on_hex_board(target)) {
-        cycle_cell(level.target, target);
-        return;
-    }
-    static const auto stamp_cells = hex_grid_cells(k_stamp_grid_radius);
-    for (size_t i = 0; i < stamps_viewports_.size(); ++i) {
-        const auto cell = screen_loc_to_hex(position, stamps_viewports_[i]);
-        if (stamp_cells.contains(cell)) {
-            cycle_cell(level.stamps[i], cell);
-            return;
-        }
-    }
-}
-
 void jw::game_board::mousePressEvent(QMouseEvent* event) {
     QWidget::mousePressEvent(event);
 
@@ -387,7 +355,11 @@ void jw::game_board::mousePressEvent(QMouseEvent* event) {
     if (mode_ == board_mode::edit) {
         if (event->button() == Qt::LeftButton) {
             event->accept();
-            edit_at(from_qt_point(event->position().toPoint()));
+            const auto position = from_qt_point(event->position().toPoint());
+            if (edit_cell_at(state_->lvl_def, position, k_params, k_target_hud_params, stamps_viewports_)) {
+                emit level_edited(state_->lvl_def);
+                update();
+            }
         }
         return;
     }

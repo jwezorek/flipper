@@ -14,6 +14,9 @@ namespace jw {
     using hover_state = std::variant<hex_coords, int>;
     enum class board_mode { play, edit };
 
+    constexpr int k_board_sz = 4;
+    constexpr int k_stamp_grid_radius = 1;
+
     class game_board : public QWidget {
 
         Q_OBJECT
@@ -24,8 +27,6 @@ namespace jw {
         QLabel* solved_message_;
         bool has_next_level_ = false;
         board_mode mode_ = board_mode::play;
-
-        void edit_at(point position);
 
     protected:
         void mouseMoveEvent(QMouseEvent* event) override;

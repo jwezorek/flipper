@@ -15,6 +15,7 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
 set(flipper_sources
+    src/edit_mode.cpp
     src/main_window.cpp
     src/hex_grid.cpp
     src/game_board.cpp
