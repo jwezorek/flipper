@@ -14,13 +14,14 @@ set(CMAKE_AUTOMOC ON)
 set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
-add_executable(flipper
-    src/main.cpp
+set(flipper_sources
     src/main_window.cpp
     src/hex_grid.cpp
     src/game_board.cpp
     src/flipper.cpp
 )
+
+add_executable(flipper src/main.cpp ${flipper_sources})
 
 target_link_libraries(
     flipper PRIVATE 
@@ -31,3 +32,12 @@ set_target_properties(flipper PROPERTIES
     WIN32_EXECUTABLE ON
     MACOSX_BUNDLE ON
 )
+
+include(CTest)
+if(BUILD_TESTING)
+    find_package(Qt6 REQUIRED COMPONENTS Test)
+    add_executable(level_tests tests/level_tests.cpp ${flipper_sources})
+    target_include_directories(level_tests PRIVATE src)
+    target_link_libraries(level_tests PRIVATE Qt6::Widgets Qt6::Test)
+    add_test(NAME level_tests COMMAND level_tests -platform offscreen)
+endif()

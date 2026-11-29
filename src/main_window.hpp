@@ -1,10 +1,7 @@
 #pragma once
 
 #include <QMainWindow>
-#include <QString>
 #include "game_board.hpp"
-
-class QAction;
 
 /*------------------------------------------------------------------------------------------------*/
 
@@ -17,12 +14,14 @@ namespace jw {
         Q_OBJECT
 
     public:
-        explicit main_window(QWidget* parent = nullptr);
-
+        explicit main_window(std::vector<flipper_level> levels, QWidget* parent = nullptr);
 
     private:
+        game_board* make_board();
+        void advance_level(game_board* outgoing);
 
-        game_board* board_;
+        std::vector<flipper_level> levels_;
+        std::size_t level_index_ = 0;
     };
 
-} 
+}

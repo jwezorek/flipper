@@ -1,6 +1,7 @@
 #include "game_board.hpp"
 #include "main_window.hpp"
 #include "hex_grid.hpp"
+#include <QLabel>
 #include <QMouseEvent>
 #include <qpainter.h>
 #include <ranges>
@@ -245,9 +246,15 @@ namespace {
     }
 }
 
-jw::game_board::game_board(QWidget* parent) : QWidget(parent) {
+jw::game_board::game_board(QWidget* parent) : QWidget(parent), solved_message_(new QLabel(this)) {
 
     setMouseTracking(true);
+    solved_message_->setAlignment(Qt::AlignCenter);
+    solved_message_->setAttribute(Qt::WA_TransparentForMouseEvents);
+    solved_message_->setStyleSheet(
+        "background-color: #073b4c; color: white; border-radius: 10px;"
+        "padding: 8px 18px; font-size: 18px;");
+    solved_message_->hide();
 
 }
 
@@ -297,22 +304,34 @@ void jw::game_board::paintEvent(QPaintEvent*) {
 
 }
 
-void jw::game_board::set(const flipper_level& lvl) {
+void jw::game_board::set(const flipper_level& lvl, bool has_next_level) {
 
     state_ = level_state{
         lvl,
         game_state {
             lvl.initial_configuration,
-            std::nullopt
+            std::nullopt,
+            lvl.initial_configuration == lvl.target
         }
     };
     stamps_viewports_ = make_stamp_viewports(lvl.stamps.size());
+    hover_item_.reset();
+    has_next_level_ = has_next_level;
+    solved_message_->setText(has_next_level ? tr("<b>Puzzle solved</b><br>Click to continue")
+                                           : tr("<b>All puzzles solved</b>"));
+    solved_message_->adjustSize();
+    solved_message_->move(qRound(k_params.origin.x) - solved_message_->width() / 2,
+                          qRound(k_params.origin.y - k_board_sz * k_cell_sz * 1.5f));
+    solved_message_->setVisible(state_->state.is_solved_);
     update();
 
 }
 
 void jw::game_board::mouseMoveEvent(QMouseEvent* event) {
 
+    if (!state_ || state_->state.is_solved_) {
+        return;
+    }
     hover_item_ = item_at_point(event->position().toPoint(), stamps_viewports_);
     update();
 }
@@ -329,7 +348,16 @@ void jw::game_board::mousePressEvent(QMouseEvent* event) {
         return;
     }
 
-    if (hover_item_) {
+    if (state_->state.is_solved_) {
+        event->accept();
+        if (has_next_level_) {
+            emit advance_requested();
+        }
+        return;
+    }
+
+    auto item = item_at_point(event->position().toPoint(), stamps_viewports_);
+    if (item) {
         std::visit(
             overloaded{
                 [&](const hex_coords& hex) {
@@ -341,13 +369,20 @@ void jw::game_board::mousePressEvent(QMouseEvent* event) {
                         state_->state.current_tiles_,
                         state_->lvl_def.stamps.at(*state_->state.current_stamp_)
                     );
+                    if (state_->state.current_tiles_ == state_->lvl_def.target) {
+                        state_->state.is_solved_ = true;
+                        state_->state.current_stamp_.reset();
+                        hover_item_.reset();
+                        solved_message_->show();
+                        emit solved();
+                    }
 
                 },
                 [&](int stamp_index) {
                     state_->state.current_stamp_ = stamp_index;
                 }
             },
-            *hover_item_
+            *item
         );
         update();
     }

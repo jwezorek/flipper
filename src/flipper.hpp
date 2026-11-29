@@ -18,6 +18,7 @@ namespace jw {
     struct game_state {
         hex_grid current_tiles_;
         std::optional<int> current_stamp_;
+        bool is_solved_ = false;
     };
 
     struct level_state {
