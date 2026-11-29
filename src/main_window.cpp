@@ -1,6 +1,8 @@
 #include "main_window.hpp"
 #include "edit_mode.hpp"
+#include "analysis_panel.hpp"
 #include <QBoxLayout>
+#include <QKeyEvent>
 #include <QVariantAnimation>
 #include <utility>
 
@@ -18,8 +20,10 @@ jw::main_window::main_window(std::vector<flipper_level> levels, QWidget* parent,
     viewport_ = new QWidget(contents);
     viewport_->setFixedSize(k_board_wd, k_board_hgt);
     layout->addWidget(viewport_);
-    board_ = make_board();
     editor_ = new edit_mode(levels_, level_index_, path, contents);
+    board_ = make_board();
+    connect(editor_->analysis(), &analysis_panel::preview_changed, this,
+            [this](std::optional<solution_move> move) { board_->set_preview(move); });
     connect(editor_, &edit_mode::level_changed, this, &main_window::refresh_level);
     connect(editor_, &edit_mode::toggle_requested, this, &main_window::toggle_editor);
     layout->addWidget(editor_);
@@ -34,7 +38,9 @@ jw::game_board* jw::main_window::make_board() {
     connect(board, &game_board::advance_requested, this, [this, board] { advance_level(board); });
     connect(board, &game_board::level_edited, this, [this](const flipper_level& level) {
         levels_.at(level_index_) = level;
+        editor_->analysis()->clear(true);
     });
+    connect(board, &game_board::coordinates_changed, editor_->analysis(), &analysis_panel::set_coordinates);
     return board;
 }
 
@@ -42,8 +48,22 @@ void jw::main_window::refresh_level() {
     editor_->refresh_controls();
     board_->setVisible(!levels_.empty());
     if (!levels_.empty()) {
-        board_->set(levels_[level_index_], level_index_ + 1 < levels_.size(), mode_);
+        board_->set(levels_[level_index_], level_index_ + 1 < levels_.size(), mode_,
+                    show_play_stamp_labels_);
     }
+}
+
+void jw::main_window::keyPressEvent(QKeyEvent* event) {
+    if (mode_ == board_mode::play && event->key() == Qt::Key_S &&
+        event->modifiers() == Qt::NoModifier) {
+        if (!event->isAutoRepeat()) {
+            show_play_stamp_labels_ = !show_play_stamp_labels_;
+            board_->set_stamp_labels_visible(show_play_stamp_labels_);
+        }
+        event->accept();
+        return;
+    }
+    QMainWindow::keyPressEvent(event);
 }
 
 void jw::main_window::toggle_editor() {

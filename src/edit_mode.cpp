@@ -1,4 +1,5 @@
 #include "edit_mode.hpp"
+#include "analysis_panel.hpp"
 #include "game_board.hpp"
 
 #include <QBoxLayout>
@@ -20,14 +21,13 @@ bool jw::edit_cell_at(flipper_level& level, point position, const hex_grid_viewp
         }
     };
 
-    static const auto board_cells = hex_grid_cells(k_board_sz);
     const auto initial_cell = screen_loc_to_hex(position, board);
-    if (board_cells.contains(initial_cell)) {
+    if (board_cells().contains(initial_cell)) {
         cycle_cell(level.initial_configuration, initial_cell);
         return true;
     }
     const auto target_cell = screen_loc_to_hex(position, target);
-    if (board_cells.contains(target_cell)) {
+    if (board_cells().contains(target_cell)) {
         cycle_cell(level.target, target_cell);
         return true;
     }
@@ -130,6 +130,11 @@ jw::edit_mode::edit_mode(std::vector<flipper_level>& levels, std::size_t& level_
         emit level_changed();
     });
     connect(play_, &QPushButton::clicked, this, &edit_mode::toggle_requested);
+    analysis_ = new analysis_panel(this);
+    rows->addWidget(analysis_);
+    connect(analysis_, &analysis_panel::analyze_requested, this, [this] {
+        analysis_->start(levels_.at(level_index_));
+    });
 }
 
 void jw::edit_mode::refresh_controls() {
@@ -143,6 +148,8 @@ void jw::edit_mode::refresh_controls() {
     add_stamp_->setEnabled(count > 0);
     remove_stamp_->setEnabled(count && !levels_[level_index_].stamps.empty());
     play_->setEnabled(count > 0);
+    analysis_->clear(count > 0);
+    analysis_->set_coordinates({});
 }
 
 bool jw::edit_mode::eventFilter(QObject* watched, QEvent* event) {

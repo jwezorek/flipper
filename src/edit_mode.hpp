@@ -7,6 +7,7 @@ class QPushButton;
 class QSpinBox;
 
 namespace jw {
+    class analysis_panel;
 
     bool edit_cell_at(flipper_level& level, point position, const hex_grid_viewport& board,
                       const hex_grid_viewport& target, const std::vector<hex_grid_viewport>& stamps);
@@ -18,6 +19,7 @@ namespace jw {
         edit_mode(std::vector<flipper_level>& levels, std::size_t& level_index,
                   const QString& path, QWidget* parent);
         void refresh_controls();
+        analysis_panel* analysis() const { return analysis_; }
 
     signals:
         void level_changed();
@@ -34,6 +36,7 @@ namespace jw {
         QPushButton* add_stamp_;
         QPushButton* remove_stamp_;
         QPushButton* play_;
+        analysis_panel* analysis_;
     };
 
 }

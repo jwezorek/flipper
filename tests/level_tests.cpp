@@ -1,4 +1,8 @@
 #include "main_window.hpp"
+#include "level_solver.hpp"
+#include <QClipboard>
+#include <QComboBox>
+#include <QListWidget>
 #include <QLabel>
 #include <QLineEdit>
 #include <QPointer>
@@ -23,6 +27,211 @@ class level_tests : public QObject {
     Q_OBJECT
 
 private slots:
+    void toggles_stamp_labels_only_in_play() {
+        const jw::hex_grid pink{{{0, 0}, 0}};
+        const jw::flipper_level level{{}, {{{0, 0}, 0}, {{0, -1}, 0}}, {pink, {}}};
+        jw::main_window window({level, level});
+        window.show();
+        QPointer<jw::game_board> board = window.findChild<jw::game_board*>();
+        auto* first = board->findChild<QLabel*>("stampLabel1");
+        auto* second = board->findChild<QLabel*>("stampLabel2");
+        QVERIFY(first && second);
+        QVERIFY(!first->isVisible() && !second->isVisible());
+
+        QTest::keyClick(&window, Qt::Key_E);
+        QVERIFY(first->isVisible() && second->isVisible());
+        QTest::keyClick(board, Qt::Key_S);
+        auto* path = window.findChild<QLineEdit*>("levelPath");
+        QTest::keyClicks(path, "s");
+        QCOMPARE(path->text(), QString("s"));
+        QVERIFY(first->isVisible() && second->isVisible());
+        QTest::keyClick(&window, Qt::Key_E);
+        QVERIFY(!first->isVisible() && !second->isVisible());
+
+        click(*board, first_stamp);
+        click(*board, center);
+        QTest::keyClick(board, Qt::Key_S);
+        QVERIFY(first->isVisible() && second->isVisible());
+        QSignalSpy solved(board, &jw::game_board::solved);
+        click(*board, above_center);
+        QCOMPARE(solved.count(), 1);
+        click(*board, center);
+        QTRY_VERIFY(board.isNull());
+        auto* next = window.findChild<jw::game_board*>();
+        second = next->findChild<QLabel*>("stampLabel2");
+        QVERIFY(second && second->isVisible());
+        QTest::keyClick(&window, Qt::Key_S);
+        QVERIFY(!second->isVisible());
+    }
+
+    void solves_and_replays_both_placement_rules() {
+        const jw::hex_grid red{{{0, 0}, 0}}, yellow{{{0, 0}, 1}}, green{{{0, 0}, 2}};
+        const jw::hex_grid pair{{{0, 0}, 0}, {{1, 0}, 0}};
+        const jw::hex_grid boundary{{{4, 0}, 0}};
+        auto check = [](const jw::flipper_level& level, int overall, int edge_free) {
+            const auto result = jw::analyze_level(level);
+            auto replay = [&](const jw::solution& answer, int expected, bool allow_clipping) {
+                if (expected < 0) {
+                    QVERIFY(answer.status == jw::search_status::unsolvable);
+                    QVERIFY(answer.moves.empty());
+                    return;
+                }
+                QVERIFY(answer.status == jw::search_status::minimum);
+                QCOMPARE(answer.moves.size(), static_cast<std::size_t>(expected));
+                auto board = level.initial_configuration;
+                for (const auto& move : answer.moves) {
+                    QVERIFY(jw::board_cells().contains(move.center));
+                    const auto& stamp = level.stamps.at(move.stamp);
+                    QCOMPARE(move.clipped, jw::place_stamp(move.center, stamp).clipped);
+                    QVERIFY(allow_clipping || !move.clipped);
+                    jw::apply_stamp(move.center, board, stamp);
+                }
+                QVERIFY(board == level.target);
+            };
+            replay(result.overall, overall, overall != edge_free);
+            replay(result.edge_free, edge_free, false);
+        };
+        check({boundary, boundary, {}}, 0, 0);
+        check({{}, boundary, {{}}}, -1, -1);
+        check({red, yellow, {red}}, -1, -1);
+        check({red, boundary, {red}}, 2, 2);
+        check({{}, boundary, {pair, red}}, 1, 1);
+        check({{}, boundary, {pair}}, 1, -1);
+        check({{}, boundary, {pair, yellow, green}}, 1, 2);
+        check({{}, {{{-2, 0}, 2}, {{0, 0}, 2}, {{1, -2}, 2}}, {red, yellow, green}}, 3, 3);
+        check({{}, boundary, {jw::hex_grid{{{1, 0}, 0}}}}, 1, 1);
+        // Coordinates outside the playable board can occur in loaded JSON.
+        check({{{{10, 0}, 0}}, boundary, {red}}, -1, -1);
+        check({{{{10, 0}, 0}}, {{{10, 0}, 0}, {{4, 0}, 0}}, {red}}, 1, 1);
+    }
+
+    void interrupted_search_retains_reachable_witness() {
+        const jw::hex_grid red{{{0, 0}, 0}}, yellow{{{0, 0}, 1}}, green{{{0, 0}, 2}};
+        const jw::flipper_level level{{}, {{{1, -2}, 2}, {{-1, 1}, 1}}, {red, yellow, green}};
+        std::stop_source stop;
+        const auto result = jw::analyze_level(level, stop.get_token(),
+            [&](const jw::level_analysis&) { stop.request_stop(); });
+        QVERIFY(result.overall.status == jw::search_status::unfinished);
+        auto board = level.initial_configuration;
+        for (const auto& move : result.overall.moves)
+            jw::apply_stamp(move.center, board, level.stamps.at(move.stamp));
+        QVERIFY(board == level.target);
+        const auto cancelled = jw::analyze_level(level, stop.get_token());
+        QVERIFY(cancelled.overall.status == jw::search_status::unfinished);
+        QVERIFY(cancelled.overall.moves.empty());
+    }
+
+    void inspects_unsaved_target_and_copies_its_stamp_center() {
+        const jw::hex_grid pink{{{0, 0}, 0}};
+        jw::main_window window({jw::flipper_level{{}, {}, {{}, pink}}});
+        window.show();
+        QTest::keyClick(&window, Qt::Key_E);
+        auto* board = window.findChild<jw::game_board*>();
+        auto* analyze = window.findChild<QPushButton*>("analyzeLevel");
+        auto* coords = window.findChild<QLabel*>("hoverCoordinates");
+        auto* status = window.findChild<QLabel*>("analysisStatus");
+        auto* show = window.findChild<QPushButton*>("showMoves");
+        auto* copy = window.findChild<QPushButton*>("copyMoves");
+        QVERIFY(board && analyze && coords && status && show && copy);
+        const QPoint target_hex{115, 64}, board_hex{538, 243};
+        const QString axial = QStringLiteral("q = 1, r = \u22122");
+        QTest::mouseMove(board, board_hex);
+        QCOMPARE(coords->text(), axial);
+        click(*board, target_hex);
+        QCOMPARE(coords->text(), axial);
+        QEvent leave(QEvent::Leave);
+        QApplication::sendEvent(board, &leave);
+        QVERIFY(coords->text().isEmpty());
+        QTest::mouseMove(board, first_stamp);
+        QVERIFY(coords->text().isEmpty());
+        analyze->click();
+        QTRY_VERIFY(show->isEnabled());
+        QVERIFY(status->text().contains("Minimum 1 move"));
+        auto* second = board->findChild<QLabel*>("stampLabel2");
+        QVERIFY(second && second->isVisible());
+        QCOMPARE(second->text(), QString("Stamp 2"));
+        const auto before = board->grab().toImage();
+        QSignalSpy edits(board, &jw::game_board::level_edited);
+        show->click();
+        auto* moves = window.findChild<QListWidget*>("solutionMoves");
+        QVERIFY(moves && moves->isVisible());
+        QCOMPARE(moves->count(), 1);
+        moves->setCurrentRow(0);
+        copy->click();
+        const auto line = "1. Stamp 2 at (" + axial + ")";
+        QCOMPARE(moves->item(0)->text(), line);
+        QCOMPARE(QApplication::clipboard()->text(), line);
+        const auto after = board->grab().toImage();
+        QVERIFY(after.copy(QRect(board_hex - QPoint(46, 40), QSize(92, 80))) !=
+                before.copy(QRect(board_hex - QPoint(46, 40), QSize(92, 80))));
+        const QRect stamp_region(1060, 250, 213, 220);
+        QVERIFY(after.copy(stamp_region) != before.copy(stamp_region));
+        QCOMPARE(edits.count(), 0);
+        window.findChild<QPushButton*>("removeStamp")->click();
+        QVERIFY(!board->findChild<QLabel*>("stampLabel2"));
+        QVERIFY(!copy->isEnabled() && !show->isEnabled());
+        QVERIFY(status->text().isEmpty());
+        QCOMPARE(board->grab().toImage().copy(QRect(board_hex, QSize(45, 40))),
+                 before.copy(QRect(board_hex, QSize(45, 40))));
+        // Invalidate the snapshot before its queued completion can run.
+        analyze->click();
+        click(*board, target_hex);
+        QTest::qWait(100);
+        QVERIFY(status->text().isEmpty());
+    }
+
+    void switches_and_copies_both_shortest_solutions() {
+        const jw::hex_grid pair{{{0, 0}, 0}, {{1, 0}, 0}};
+        const jw::hex_grid yellow{{{0, 0}, 1}}, green{{{0, 0}, 2}};
+        const jw::hex_grid boundary{{{4, 0}, 0}};
+        jw::main_window window({{{}, boundary, {pair, yellow, green}},
+                                {{}, boundary, {pair}}, {{}, boundary, {}}, {}});
+        window.show();
+        QTest::keyClick(&window, Qt::Key_E);
+        auto* analyze = window.findChild<QPushButton*>("analyzeLevel");
+        auto* status = window.findChild<QLabel*>("analysisStatus");
+        auto* variant = window.findChild<QComboBox*>("solutionVariant");
+        auto* copy = window.findChild<QPushButton*>("copyMoves");
+        auto* show = window.findChild<QPushButton*>("showMoves");
+        auto* level = window.findChild<QSpinBox*>("levelNumber");
+        auto* moves = window.findChild<QListWidget*>("solutionMoves");
+        QVERIFY(analyze && status && variant && copy && show && level && moves);
+        analyze->click();
+        QTRY_COMPARE(status->text(), QStringLiteral("Minimum 1 move \u00b7 2 without edge effects"));
+        QVERIFY(variant->isVisible());
+        show->click();
+        copy->click();
+        const QString clipped = "1. Stamp 1 at (q = 4, r = 0) (clipped)";
+        QCOMPARE(QApplication::clipboard()->text(), clipped);
+        QCOMPARE(moves->item(0)->text(), clipped);
+        variant->setCurrentIndex(1);
+        copy->click();
+        const auto lines = QApplication::clipboard()->text().split('\n');
+        QCOMPARE(lines.size(), 2);
+        QCOMPARE(moves->count(), 2);
+        QStringList stamps;
+        for (int i = 0; i < 2; ++i) {
+            QCOMPARE(moves->item(i)->text(), lines[i]);
+            QVERIFY(lines[i].startsWith(QString::number(i + 1) + ". "));
+            QVERIFY(lines[i].endsWith(" at (q = 4, r = 0)"));
+            stamps << lines[i].section(' ', 1, 2);
+        }
+        stamps.sort();
+        QCOMPARE(stamps, QStringList({"Stamp 2", "Stamp 3"}));
+        level->setValue(2);
+        QVERIFY(!moves->isVisible() && !variant->isVisible());
+        QVERIFY(!window.findChild<QLabel*>("stampLabel2"));
+        analyze->click();
+        QTRY_COMPARE(status->text(), QStringLiteral("Minimum 1 move \u00b7 Edge effects required"));
+        level->setValue(3);
+        analyze->click();
+        QTRY_COMPARE(status->text(), QString("Unsolvable"));
+        QVERIFY(!copy->isEnabled());
+        level->setValue(4);
+        analyze->click();
+        QTRY_COMPARE(status->text(), QString("Already solved in 0 moves"));
+    }
+
     void edits_all_grids_and_keeps_playtest_moves_out_of_json() {
         const jw::hex_grid pink{{{0, 0}, 0}};
         jw::main_window window({jw::flipper_level{{}, {}, {{}}}});

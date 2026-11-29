@@ -19,6 +19,9 @@ namespace jw {
         explicit main_window(std::vector<flipper_level> levels, QWidget* parent = nullptr,
                              const QString& path = {});
 
+    protected:
+        void keyPressEvent(QKeyEvent* event) override;
+
     private:
         game_board* make_board();
         void advance_level(game_board* outgoing);
@@ -28,6 +31,7 @@ namespace jw {
         std::vector<flipper_level> levels_;
         std::size_t level_index_ = 0;
         board_mode mode_ = board_mode::play;
+        bool show_play_stamp_labels_ = false;
         QWidget* viewport_;
         game_board* board_;
         edit_mode* editor_;
