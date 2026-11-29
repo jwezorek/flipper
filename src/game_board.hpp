@@ -12,6 +12,7 @@ class QLabel;
 namespace jw {
 
     using hover_state = std::variant<hex_coords, int>;
+    enum class board_mode { play, edit };
 
     class game_board : public QWidget {
 
@@ -22,6 +23,9 @@ namespace jw {
         std::vector<hex_grid_viewport> stamps_viewports_;
         QLabel* solved_message_;
         bool has_next_level_ = false;
+        board_mode mode_ = board_mode::play;
+
+        void edit_at(point position);
 
     protected:
         void mouseMoveEvent(QMouseEvent* event) override;
@@ -31,11 +35,12 @@ namespace jw {
     public:
         explicit game_board(QWidget* parent = nullptr);
         void paintEvent(QPaintEvent*) override;
-        void set(const flipper_level& lvl, bool has_next_level = false);
+        void set(const flipper_level& lvl, bool has_next_level = false, board_mode mode = board_mode::play);
 
     signals:
         void solved();
         void advance_requested();
+        void level_edited(const flipper_level& level);
     };
 
 

@@ -6,6 +6,7 @@
 #include <qpainter.h>
 #include <ranges>
 #include <array>
+#include <algorithm>
 
 namespace r = std::ranges;
 namespace rv = std::ranges::views;
@@ -28,9 +29,7 @@ namespace {
     constexpr int k_board_sz = 4;
     constexpr float k_cell_sz = 45.0f;
     constexpr float k_stamp_cell_radius = 30.0f;
-    constexpr float k_stamp_hilight_padding = k_stamp_cell_radius / 3.0f;
-    constexpr float k_stamp_hilight_radius = 
-        k_stamp_cell_radius * (2 * k_stamp_grid_radius + 1) + k_stamp_hilight_padding;
+    constexpr float k_stamp_highlight_scale = 2 * k_stamp_grid_radius + 1 + 1.0f / 3.0f;
     constexpr int k_stamp_columns = 2;
     constexpr float k_left_marg_x = 110.0f;
     constexpr float k_middle_marg_x = 0.0f;
@@ -140,13 +139,16 @@ namespace {
 
         return jw::hex_grid_viewport{
             jw::point{ x, y },
-            k_stamp_cell_radius,
+            std::min(k_stamp_cell_radius, row_height / (2 * k_stamp_highlight_scale)),
             k_pointy_hexes
         };
 
     }
 
     std::vector<jw::hex_grid_viewport> make_stamp_viewports(int n) {
+        if (n == 0) {
+            return {};
+        }
         int rows = n / k_stamp_columns + (n % k_stamp_columns != 0);
         auto left = jw::k_board_hgt + k_left_marg_x + k_middle_marg_x;
         auto top = k_marg_y;
@@ -182,7 +184,7 @@ namespace {
         }
 
         for (const auto& [i,stamp] : rv::enumerate(viewports)) {
-            if (distance(stamp.origin, from_qt_point(pt)) < k_stamp_hilight_radius) {
+            if (distance(stamp.origin, from_qt_point(pt)) < stamp.hex_radius * k_stamp_highlight_scale) {
                 return static_cast<int>(i);
             }
         }
@@ -211,7 +213,7 @@ namespace {
         p.setPen(QPen(color, thickness));
         QRectF hilite = pad(
             to_qt_point(stamps[stamp_index].origin),
-            k_stamp_hilight_radius
+            stamps[stamp_index].hex_radius * k_stamp_highlight_scale
         );
         p.drawEllipse(hilite);
     }
@@ -249,6 +251,7 @@ namespace {
 jw::game_board::game_board(QWidget* parent) : QWidget(parent), solved_message_(new QLabel(this)) {
 
     setMouseTracking(true);
+    setFocusPolicy(Qt::ClickFocus);
     solved_message_->setAlignment(Qt::AlignCenter);
     solved_message_->setAttribute(Qt::WA_TransparentForMouseEvents);
     solved_message_->setStyleSheet(
@@ -269,7 +272,9 @@ void jw::game_board::paintEvent(QPaintEvent*) {
         return;
     }
 
-    paint_hex_grid(p, state_->state.current_tiles_, k_board_sz, k_params);
+    const auto& tiles = mode_ == board_mode::edit ? state_->lvl_def.initial_configuration
+                                                  : state_->state.current_tiles_;
+    paint_hex_grid(p, tiles, k_board_sz, k_params);
     paint_hex_grid(p, state_->lvl_def.target, k_board_sz, k_target_hud_params);
     paint_stamps(p, stamps_viewports_, state_->lvl_def.stamps);
 
@@ -304,8 +309,9 @@ void jw::game_board::paintEvent(QPaintEvent*) {
 
 }
 
-void jw::game_board::set(const flipper_level& lvl, bool has_next_level) {
+void jw::game_board::set(const flipper_level& lvl, bool has_next_level, board_mode mode) {
 
+    mode_ = mode;
     state_ = level_state{
         lvl,
         game_state {
@@ -322,14 +328,14 @@ void jw::game_board::set(const flipper_level& lvl, bool has_next_level) {
     solved_message_->adjustSize();
     solved_message_->move(qRound(k_params.origin.x) - solved_message_->width() / 2,
                           qRound(k_params.origin.y - k_board_sz * k_cell_sz * 1.5f));
-    solved_message_->setVisible(state_->state.is_solved_);
+    solved_message_->setVisible(mode != board_mode::edit && state_->state.is_solved_);
     update();
 
 }
 
 void jw::game_board::mouseMoveEvent(QMouseEvent* event) {
 
-    if (!state_ || state_->state.is_solved_) {
+    if (!state_ || mode_ == board_mode::edit || state_->state.is_solved_) {
         return;
     }
     hover_item_ = item_at_point(event->position().toPoint(), stamps_viewports_);
@@ -341,10 +347,48 @@ void jw::game_board::leaveEvent(QEvent*) {
     update();
 }
 
+void jw::game_board::edit_at(point position) {
+    auto cycle_cell = [this](hex_grid& grid, hex_coords cell) {
+        auto [it, inserted] = grid.try_emplace(cell, 0);
+        if (!inserted && ++it->second > k_max_color_index) {
+            grid.erase(it);
+        }
+        emit level_edited(state_->lvl_def);
+        update();
+    };
+
+    auto& level = state_->lvl_def;
+    const auto initial = screen_loc_to_hex(position, k_params);
+    if (is_on_hex_board(initial)) {
+        cycle_cell(level.initial_configuration, initial);
+        return;
+    }
+    const auto target = screen_loc_to_hex(position, k_target_hud_params);
+    if (is_on_hex_board(target)) {
+        cycle_cell(level.target, target);
+        return;
+    }
+    static const auto stamp_cells = hex_grid_cells(k_stamp_grid_radius);
+    for (size_t i = 0; i < stamps_viewports_.size(); ++i) {
+        const auto cell = screen_loc_to_hex(position, stamps_viewports_[i]);
+        if (stamp_cells.contains(cell)) {
+            cycle_cell(level.stamps[i], cell);
+            return;
+        }
+    }
+}
+
 void jw::game_board::mousePressEvent(QMouseEvent* event) {
     QWidget::mousePressEvent(event);
 
     if (!state_) {
+        return;
+    }
+    if (mode_ == board_mode::edit) {
+        if (event->button() == Qt::LeftButton) {
+            event->accept();
+            edit_at(from_qt_point(event->position().toPoint()));
+        }
         return;
     }
 

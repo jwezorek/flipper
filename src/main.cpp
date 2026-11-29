@@ -6,7 +6,8 @@ int main(int argc, char *argv[]) {
 
     QApplication app(argc, argv);
     
-    jw::main_window window(jw::from_json("D:\\work\\flipper\\levels\\test.json"));
+    const QString path = QStringLiteral(FLIPPER_DEFAULT_LEVELS);
+    jw::main_window window(jw::from_json(path.toStdString()), nullptr, path);
     window.show();
 
     return app.exec();
