@@ -31,7 +31,8 @@ namespace {
     constexpr float k_stamp_hilight_radius = 
         k_stamp_cell_radius * (2 * k_stamp_grid_radius + 1) + k_stamp_hilight_padding;
     constexpr int k_stamp_columns = 2;
-    constexpr float k_marg_x = 45.0f;
+    constexpr float k_left_marg_x = 110.0f;
+    constexpr float k_middle_marg_x = 0.0f;
     constexpr float k_marg_y = 30.0f;
     constexpr bool k_pointy_hexes = false;
 
@@ -41,6 +42,20 @@ namespace {
         QColor::fromString("#06d6a0")
     };
     const auto k_bkgd_color = QColor::fromString("#118ab2");
+
+    jw::hex_grid_viewport k_params{
+        jw::point{ k_left_marg_x + static_cast<float>(jw::k_board_hgt) / 2.0f,
+            static_cast<float>(jw::k_board_hgt) / 2.0f
+        },
+        k_cell_sz,
+        k_pointy_hexes
+    };
+
+    jw::hex_grid_viewport k_target_hud_params{
+        jw::point{ 100.0, 90.0 },
+        10.0,
+        k_pointy_hexes
+    };
 
     jw::point from_qt_point(const QPoint& p) {
         return {
@@ -59,14 +74,6 @@ namespace {
         auto diff = a - b;
         return std::sqrt(diff.x * diff.x + diff.y * diff.y);
     }
-
-    jw::hex_grid_viewport k_params{
-        jw::point{ static_cast<float>(jw::k_board_hgt) / 2.0f,
-            static_cast<float>(jw::k_board_hgt) / 2.0f 
-        },
-        k_cell_sz,
-        k_pointy_hexes
-    };
 
     bool is_on_hex_board(const jw::hex_coords& hex) {
         static auto board_cells = jw::hex_grid_cells(k_board_sz);
@@ -140,7 +147,7 @@ namespace {
 
     std::vector<jw::hex_grid_viewport> make_stamp_viewports(int n) {
         int rows = n / k_stamp_columns + (n % k_stamp_columns != 0);
-        auto left = jw::k_board_hgt + k_marg_x;
+        auto left = jw::k_board_hgt + k_left_marg_x + k_middle_marg_x;
         auto top = k_marg_y;
         auto col_width = (jw::k_board_wd - left) / k_stamp_columns;
         auto row_height = (jw::k_board_hgt - 2 * k_marg_y) / rows;
@@ -256,6 +263,7 @@ void jw::game_board::paintEvent(QPaintEvent*) {
     }
 
     paint_hex_grid(p, state_->state.current_tiles_, k_board_sz, k_params);
+    paint_hex_grid(p, state_->lvl_def.target, k_board_sz, k_target_hud_params);
     paint_stamps(p, stamps_viewports_, state_->lvl_def.stamps);
 
     const auto& curr_stamp = state_->state.current_stamp_;
