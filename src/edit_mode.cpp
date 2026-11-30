@@ -11,6 +11,7 @@
 #include <QSpinBox>
 #include <algorithm>
 #include <exception>
+#include <limits>
 
 bool jw::edit_cell_at(flipper_level& level, point position, const hex_grid_viewport& board,
                       const hex_grid_viewport& target, const std::vector<hex_grid_viewport>& stamps) {
@@ -101,6 +102,16 @@ jw::edit_mode::edit_mode(std::vector<flipper_level>& levels, std::size_t& level_
     controls->addWidget(level_number_);
     auto* add = button(controls, tr("Add level"), "addLevel");
     delete_level_ = button(controls, tr("Delete level"), "deleteLevel");
+    auto* moves_label = new QLabel(tr("Max moves"), this);
+    max_moves_ = new QSpinBox(this);
+    max_moves_->setObjectName("maxMoves");
+    max_moves_->setRange(-1, std::numeric_limits<int>::max());
+    max_moves_->setSpecialValueText(tr("Unlimited"));
+    max_moves_->setKeyboardTracking(false);
+    max_moves_->installEventFilter(this);
+    moves_label->setBuddy(max_moves_);
+    controls->addWidget(moves_label);
+    controls->addWidget(max_moves_);
     add_stamp_ = button(controls, tr("Add stamp"), "addStamp");
     remove_stamp_ = button(controls, tr("Remove last stamp"), "removeStamp");
     controls->addStretch();
@@ -108,6 +119,10 @@ jw::edit_mode::edit_mode(std::vector<flipper_level>& levels, std::size_t& level_
     play_ = button(controls, tr("Play level (E)"), "playLevel");
     connect(level_number_, &QSpinBox::valueChanged, this, [this](int number) {
         level_index_ = number - 1;
+        emit level_changed();
+    });
+    connect(max_moves_, &QSpinBox::valueChanged, this, [this](int value) {
+        levels_.at(level_index_).max_moves = value < 0 ? std::nullopt : std::optional{value};
         emit level_changed();
     });
     connect(add, &QPushButton::clicked, this, [this] {
@@ -144,6 +159,9 @@ void jw::edit_mode::refresh_controls() {
     level_number_->setValue(count ? static_cast<int>(level_index_ + 1) : 0);
     level_number_->setSuffix(tr(" of %1").arg(count));
     level_number_->setEnabled(count > 0);
+    const QSignalBlocker block_moves(max_moves_);
+    max_moves_->setEnabled(count > 0);
+    max_moves_->setValue(count ? levels_[level_index_].max_moves.value_or(-1) : -1);
     delete_level_->setEnabled(count > 0);
     add_stamp_->setEnabled(count > 0);
     remove_stamp_->setEnabled(count && !levels_[level_index_].stamps.empty());
@@ -157,6 +175,7 @@ bool jw::edit_mode::eventFilter(QObject* watched, QEvent* event) {
         const auto* key = static_cast<QKeyEvent*>(event);
         if (key->key() == Qt::Key_E && key->modifiers() == Qt::NoModifier) {
             if (!key->isAutoRepeat()) {
+                if (watched == max_moves_) max_moves_->interpretText();
                 emit toggle_requested();
             }
             return true;

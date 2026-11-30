@@ -1,5 +1,6 @@
 [
     {
+        "max_moves": 6,
         "initial_configuration": [
         ],
         "stamps": [
@@ -67,6 +68,7 @@
         ]
     },
     {
+        "max_moves": 8,
         "initial_configuration": [
         ],
         "stamps": [
@@ -139,6 +141,7 @@
         ]
     },
     {
+        "max_moves": 10,
         "initial_configuration": [
         ],
         "stamps": [

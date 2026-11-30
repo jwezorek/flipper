@@ -212,7 +212,8 @@ namespace {
 
 }
 
-jw::game_board::game_board(QWidget* parent) : QWidget(parent), solved_message_(new QLabel(this)) {
+jw::game_board::game_board(QWidget* parent) : QWidget(parent), solved_message_(new QLabel(this)),
+        move_counter_(new QLabel(this)) {
 
     setMouseTracking(true);
     setFocusPolicy(Qt::ClickFocus);
@@ -222,6 +223,11 @@ jw::game_board::game_board(QWidget* parent) : QWidget(parent), solved_message_(n
         "background-color: #073b4c; color: white; border-radius: 10px;"
         "padding: 8px 18px; font-size: 18px;");
     solved_message_->hide();
+    move_counter_->setObjectName("moveCounter");
+    move_counter_->setAttribute(Qt::WA_TransparentForMouseEvents);
+    move_counter_->setStyleSheet("color: white; font-size: 16px; font-weight: bold;");
+    move_counter_->move(16, 174);
+    move_counter_->hide();
 
 }
 
@@ -266,7 +272,7 @@ void jw::game_board::paintEvent(QPaintEvent*) {
         std::visit(
             overloaded{
                 [&](const hex_coords& hex) {
-                    if (!curr_stamp) {
+                    if (!curr_stamp || move_limit_reached()) {
                         return;
                     }
                     paint_stamp_hilite(p, hex, state_->lvl_def.stamps.at(*curr_stamp));
@@ -327,8 +333,40 @@ void jw::game_board::set(const flipper_level& lvl, bool has_next_level, board_mo
     solved_message_->move(qRound(k_params.origin.x) - solved_message_->width() / 2,
                           qRound(k_params.origin.y - k_board_sz * k_cell_sz * 1.5f));
     solved_message_->setVisible(mode != board_mode::edit && state_->state.is_solved_);
+    refresh_move_counter();
     update();
 
+}
+
+bool jw::game_board::move_limit_reached() const {
+    const auto limit = state_->lvl_def.max_moves;
+    return limit && state_->state.history.size() >= static_cast<std::size_t>(*limit);
+}
+
+void jw::game_board::refresh_move_counter() {
+    move_counter_->setVisible(mode_ == board_mode::play);
+    const auto count = state_->state.history.size();
+    const auto limit = state_->lvl_def.max_moves;
+    auto text = limit ? tr("Move %1 / %2").arg(count).arg(*limit) : tr("Move %1").arg(count);
+    if (move_limit_reached() && !state_->state.is_solved_) {
+        text += count ? tr("\nCtrl+Z to undo") : tr("\nNo moves available");
+    }
+    move_counter_->setText(text);
+    move_counter_->adjustSize();
+}
+
+void jw::game_board::undo_move() {
+    if (!state_ || mode_ != board_mode::play || state_->state.history.empty()) return;
+    auto& play = state_->state;
+    const auto last = play.history.back();
+    // Stamp colors combine with XOR, so repeating the application reverses it.
+    apply_stamp(last.center, play.current_tiles_, state_->lvl_def.stamps.at(last.stamp));
+    play.history.pop_back();
+    play.current_stamp_ = last.stamp;
+    play.is_solved_ = false;
+    solved_message_->hide();
+    refresh_move_counter();
+    update();
 }
 
 void jw::game_board::set_display_labels(bool enabled) {
@@ -389,7 +427,7 @@ void jw::game_board::mousePressEvent(QMouseEvent* event) {
         std::visit(
             overloaded{
                 [&](const hex_coords& hex) {
-                    if (!state_->state.current_stamp_) {
+                    if (!state_->state.current_stamp_ || move_limit_reached()) {
                         return;
                     }
                     apply_stamp(
@@ -397,13 +435,15 @@ void jw::game_board::mousePressEvent(QMouseEvent* event) {
                         state_->state.current_tiles_,
                         state_->lvl_def.stamps.at(*state_->state.current_stamp_)
                     );
+                    state_->state.history.push_back({*state_->state.current_stamp_, hex});
                     if (state_->state.current_tiles_ == state_->lvl_def.target) {
                         state_->state.is_solved_ = true;
                         state_->state.current_stamp_.reset();
                         hover_item_.reset();
                         solved_message_->show();
-                        emit solved();
                     }
+                    refresh_move_counter();
+                    if (state_->state.is_solved_) emit solved();
 
                 },
                 [&](int stamp_index) {

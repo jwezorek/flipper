@@ -52,6 +52,12 @@ void jw::main_window::refresh_level() {
 }
 
 void jw::main_window::keyPressEvent(QKeyEvent* event) {
+    if (mode_ == board_mode::play && board_->isEnabled() && !levels_.empty() &&
+        event->matches(QKeySequence::Undo)) {
+        board_->undo_move();
+        event->accept();
+        return;
+    }
     if (mode_ == board_mode::play && !levels_.empty() && event->modifiers() == Qt::NoModifier &&
         event->key() == Qt::Key_D) {
         if (!event->isAutoRepeat()) {

@@ -1,5 +1,6 @@
 [
   {
+    "max_moves": 6,
     "initial_configuration": [],
     "target": [
       {
@@ -154,6 +155,7 @@
     ]
   },
   {
+    "max_moves": 5,
     "initial_configuration": [],
     "target": [
       {
@@ -195,6 +197,7 @@
     ]
   },
   {
+    "max_moves": 10,
     "initial_configuration": [],
     "target": [
       {

@@ -32,6 +32,7 @@ namespace jw {
         std::vector<flipper_level>& levels_;
         std::size_t& level_index_;
         QSpinBox* level_number_;
+        QSpinBox* max_moves_;
         QPushButton* delete_level_;
         QPushButton* add_stamp_;
         QPushButton* remove_stamp_;

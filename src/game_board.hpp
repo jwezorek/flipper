@@ -23,9 +23,12 @@ namespace jw {
         std::vector<hex_grid_viewport> stamps_viewports_;
         std::vector<QLabel*> stamp_labels_;
         QLabel* solved_message_;
+        QLabel* move_counter_;
         bool has_next_level_ = false;
         bool show_board_coordinates_ = false;
         board_mode mode_ = board_mode::play;
+        bool move_limit_reached() const;
+        void refresh_move_counter();
 
     protected:
         void mouseMoveEvent(QMouseEvent* event) override;
@@ -38,6 +41,7 @@ namespace jw {
         void set(const flipper_level& lvl, bool has_next_level = false, board_mode mode = board_mode::play,
                  bool display_labels = false);
         void set_display_labels(bool enabled);
+        void undo_move();
 
     signals:
         void solved();

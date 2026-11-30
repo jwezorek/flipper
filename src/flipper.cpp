@@ -12,6 +12,7 @@ namespace {
     constexpr char k_initial_configuration_key[] = "initial_configuration";
     constexpr char k_target_key[] = "target";
     constexpr char k_stamps_key[] = "stamps";
+    constexpr char k_max_moves_key[] = "max_moves";
     constexpr char k_q_key[] = "q";
     constexpr char k_r_key[] = "r";
     constexpr char k_color_key[] = "color";
@@ -23,8 +24,8 @@ namespace {
         return value.toArray();
     }
 
-    int integer(const QJsonObject& cell, const char* key) {
-        const auto value = cell.value(key);
+    int integer(const QJsonObject& object, const char* key) {
+        const auto value = object.value(key);
         const int result = value.toInt();
         if (!value.isDouble() || value.toDouble() != result) {
             throw std::runtime_error(std::string(key) + " must be an integer in the int range");
@@ -89,6 +90,10 @@ std::vector<jw::flipper_level> jw::from_json(const std::string& path) {
         const auto object = entry.toObject();
         flipper_level level{read_grid(object.value(k_initial_configuration_key), k_initial_configuration_key),
                             read_grid(object.value(k_target_key), k_target_key), {}};
+        if (object.contains(k_max_moves_key)) {
+            level.max_moves = integer(object, k_max_moves_key);
+            if (*level.max_moves < 0) throw std::runtime_error("max_moves must be non-negative");
+        }
         for (const auto& stamp : require_array(object.value(k_stamps_key), k_stamps_key)) {
             level.stamps.push_back(read_grid(stamp, "stamp"));
         }
@@ -104,8 +109,10 @@ void jw::to_json(const std::vector<flipper_level>& levels, const std::string& pa
         for (const auto& stamp : level.stamps) {
             stamps.append(write_grid(stamp));
         }
-        entries.append(QJsonObject{{k_initial_configuration_key, write_grid(level.initial_configuration)},
-                                   {k_target_key, write_grid(level.target)}, {k_stamps_key, stamps}});
+        QJsonObject entry{{k_initial_configuration_key, write_grid(level.initial_configuration)},
+                          {k_target_key, write_grid(level.target)}, {k_stamps_key, stamps}};
+        if (level.max_moves) entry.insert(k_max_moves_key, *level.max_moves);
+        entries.append(entry);
     }
 
     const auto bytes = QJsonDocument(entries).toJson();

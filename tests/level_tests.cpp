@@ -43,6 +43,52 @@ private slots:
         QVERIFY(!jw::from_json(path).empty());
     }
 
+    void bundled_move_limits_match_shortest_solutions() {
+        const auto work = QFINDTESTDATA("../levels/work.json");
+        QVERIFY(!work.isEmpty());
+        for (const auto& path : {QString(":/levels/standard.json"), work}) {
+            const auto levels = jw::from_json(path.toStdString());
+            QVERIFY(!levels.empty());
+            for (const auto& level : levels) {
+                const auto answer = jw::analyze_level(level).overall;
+                QVERIFY(answer.status == jw::search_status::minimum);
+                QVERIFY(level.max_moves.has_value());
+                QCOMPARE(*level.max_moves, static_cast<int>(answer.moves.size()));
+            }
+        }
+    }
+
+    void undo_restores_a_move_after_reaching_the_edited_limit() {
+        const jw::hex_grid pink{{{0, 0}, 0}};
+        jw::main_window window({jw::flipper_level{{}, pink, {pink}}});
+        window.show();
+        auto* board = window.findChild<jw::game_board*>();
+        auto* counter = board->findChild<QLabel*>("moveCounter");
+        QVERIFY(counter && counter->isVisible());
+        QTest::keyClick(board, Qt::Key_E);
+        QVERIFY(!counter->isVisible());
+        auto* limit = window.findChild<QSpinBox*>("maxMoves");
+        QVERIFY(limit && limit->isVisible());
+        limit->setValue(1);
+        QTest::keyClick(limit, Qt::Key_E);
+        QSignalSpy solved(board, &jw::game_board::solved);
+        click(*board, center);
+        click(*board, first_stamp);
+        QCOMPARE(counter->text(), QString("Move 0 / 1"));
+        click(*board, above_center);
+        QVERIFY(counter->text().contains("Move 1 / 1"));
+        QVERIFY(counter->text().contains("Ctrl+Z"));
+        click(*board, above_center);
+        click(*board, center);
+        QCOMPARE(solved.count(), 0);
+        QTest::keyClick(board, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(counter->text(), QString("Move 0 / 1"));
+        QTest::keyClick(board, Qt::Key_Z, Qt::ControlModifier);
+        click(*board, center);
+        QCOMPARE(solved.count(), 1);
+        QCOMPARE(counter->text(), QString("Move 1 / 1"));
+    }
+
     void display_key_labels_every_playable_hex_and_stamp() {
         const jw::hex_grid pink{{{0, 0}, 0}};
         jw::main_window window({jw::flipper_level{pink, {}, {pink}}});
@@ -297,8 +343,11 @@ private slots:
         auto* path = window.findChild<QLineEdit*>("levelPath");
         auto* save = window.findChild<QPushButton*>("saveLevels");
         auto* play = window.findChild<QPushButton*>("playLevel");
+        auto* limit = window.findChild<QSpinBox*>("maxMoves");
         auto* board = window.findChild<jw::game_board*>();
-        QVERIFY(path && path->isVisible() && save && play && board);
+        QVERIFY(path && path->isVisible() && save && play && board && limit);
+        QCOMPARE(limit->text(), QString("Unlimited"));
+        limit->setValue(2);
         QVERIFY(path->mapTo(&window, QPoint()).y() >= board->height());
         QTRY_VERIFY(window.rect().contains(play->mapTo(&window, play->rect().bottomRight())));
 
@@ -326,6 +375,7 @@ private slots:
         save->click();
         const auto levels = jw::from_json(path->text().toStdString());
         QCOMPARE(levels.size(), 1u);
+        QCOMPARE(levels[0].max_moves.value_or(-1), 2);
         const jw::hex_grid original{{{0, -1}, 0}};
         QVERIFY(levels[0].initial_configuration == original);
         QVERIFY(levels[0].target == pink);
