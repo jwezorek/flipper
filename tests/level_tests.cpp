@@ -36,53 +36,35 @@ class level_tests : public QObject {
     Q_OBJECT
 
 private slots:
-    void toggles_play_coordinates_independently_of_stamp_labels() {
+    void display_key_labels_every_playable_hex_and_stamp() {
         const jw::hex_grid pink{{{0, 0}, 0}};
-        const jw::flipper_level level{{}, pink, {pink}};
-        jw::main_window window({level, level});
+        jw::main_window window({jw::flipper_level{pink, {}, {pink}}});
         window.show();
-        QPointer<jw::game_board> board = window.findChild<jw::game_board*>();
-        auto* labels = window.findChild<QCheckBox*>("playStampLabels");
-        auto* coordinates = window.findChild<QCheckBox*>("playCoordinates");
-        auto* readout = window.findChild<QLabel*>("playHoverCoordinates");
-        QVERIFY(board && labels && coordinates && readout);
-        QVERIFY(labels->isVisible() && coordinates->isVisible());
-        QVERIFY(!labels->isChecked() && !coordinates->isChecked());
-        QTest::mouseMove(board, {538, 243});
-        QVERIFY(!readout->isVisible());
+        auto* board = window.findChild<jw::game_board*>();
+        auto* stamp = board->findChild<QLabel*>("stampLabel1");
+        QVERIFY(stamp && !stamp->isVisible());
+        QVERIFY(!window.findChild<QCheckBox*>("playStampLabels"));
+        QVERIFY(!window.findChild<QCheckBox*>("playCoordinates"));
+        const auto plain = board->grab().toImage();
+        QTest::keyClick(board, Qt::Key_S);
         QTest::keyClick(board, Qt::Key_C);
-        QVERIFY(coordinates->isChecked() && readout->isVisible());
-        const QString axial = QStringLiteral("q = 1, r = \u22122");
-        QCOMPARE(readout->text(), axial);
-        QVERIFY(!labels->isChecked());
-        QTest::mouseMove(board, {100, 90});
-        QCOMPARE(readout->text(), QString("q = 0, r = 0"));
-        QTest::mouseMove(board, {115, 64});
-        QCOMPARE(readout->text(), axial);
-        QTest::mouseMove(board, first_stamp);
-        QVERIFY(readout->text().isEmpty());
-        labels->click();
-        QVERIFY(board->findChild<QLabel*>("stampLabel1")->isVisible());
-        coordinates->click();
-        QVERIFY(!readout->isVisible() && labels->isChecked());
-        QTest::keyClick(board, Qt::Key_C);
-        QTest::keyClick(board, Qt::Key_E);
-        QVERIFY(!coordinates->isVisible() && !labels->isVisible() && !readout->isVisible());
-        QTest::keyClick(board, Qt::Key_E);
-        QVERIFY(readout->isVisible() && labels->isChecked());
-        click(*board, first_stamp);
-        click(*board, center);
-        click(*board, center);
-        QTRY_VERIFY(board.isNull());
-        auto* next = window.findChild<jw::game_board*>();
-        QTest::mouseMove(next, {538, 243});
-        QCOMPARE(readout->text(), axial);
-        QEvent leave(QEvent::Leave);
-        QApplication::sendEvent(next, &leave);
-        QVERIFY(readout->text().isEmpty());
+        QCOMPARE(board->grab().toImage(), plain);
+        QTest::keyClick(board, Qt::Key_D);
+        QVERIFY(stamp->isVisible());
+        const auto labeled = board->grab().toImage();
+        const jw::hex_grid_viewport viewport{{470, 360}, 45, false};
+        for (auto cell : jw::board_cells()) {
+            const auto pos = jw::hex_to_screen_loc(cell, viewport);
+            const QRect interior(qRound(pos.x) - 24, qRound(pos.y) - 24, 48, 48);
+            QVERIFY2(plain.copy(interior) != labeled.copy(interior),
+                     qPrintable(QString("Missing label at (%1, %2)").arg(cell.q).arg(cell.r)));
+        }
+        QTest::keyClick(board, Qt::Key_D);
+        QVERIFY(!stamp->isVisible());
+        QCOMPARE(board->grab().toImage(), plain);
     }
 
-    void toggles_stamp_labels_only_in_play() {
+    void remembers_play_display_across_modes_and_levels() {
         const jw::hex_grid pink{{{0, 0}, 0}};
         const jw::flipper_level level{{}, {{{0, 0}, 0}, {{0, -1}, 0}}, {pink, {}}};
         jw::main_window window({level, level});
@@ -95,17 +77,17 @@ private slots:
 
         QTest::keyClick(&window, Qt::Key_E);
         QVERIFY(first->isVisible() && second->isVisible());
-        QTest::keyClick(board, Qt::Key_S);
+        QTest::keyClick(board, Qt::Key_D);
         auto* path = window.findChild<QLineEdit*>("levelPath");
-        QTest::keyClicks(path, "s");
-        QCOMPARE(path->text(), QString("s"));
+        QTest::keyClicks(path, "d");
+        QCOMPARE(path->text(), QString("d"));
         QVERIFY(first->isVisible() && second->isVisible());
         QTest::keyClick(&window, Qt::Key_E);
         QVERIFY(!first->isVisible() && !second->isVisible());
 
         click(*board, first_stamp);
         click(*board, center);
-        QTest::keyClick(board, Qt::Key_S);
+        QTest::keyClick(board, Qt::Key_D);
         QVERIFY(first->isVisible() && second->isVisible());
         QSignalSpy solved(board, &jw::game_board::solved);
         click(*board, above_center);
@@ -115,7 +97,7 @@ private slots:
         auto* next = window.findChild<jw::game_board*>();
         second = next->findChild<QLabel*>("stampLabel2");
         QVERIFY(second && second->isVisible());
-        QTest::keyClick(&window, Qt::Key_S);
+        QTest::keyClick(&window, Qt::Key_D);
         QVERIFY(!second->isVisible());
     }
 

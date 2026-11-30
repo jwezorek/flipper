@@ -239,6 +239,19 @@ void jw::game_board::paintEvent(QPaintEvent*) {
     const auto& tiles = mode_ == board_mode::edit ? state_->lvl_def.initial_configuration
                                                   : state_->state.current_tiles_;
     paint_hex_grid(p, tiles, k_board_sz, k_params);
+    if (show_board_coordinates_) {
+        p.save();
+        auto font = p.font();
+        font.setPixelSize(13);
+        p.setFont(font);
+        p.setPen(Qt::black);
+        for (auto cell : board_cells()) {
+            const auto center = to_qt_point(hex_to_screen_loc(cell, k_params));
+            p.drawText(pad(center, k_cell_sz * 0.66f), Qt::AlignCenter,
+                       axial_text(cell).replace(", ", "\n"));
+        }
+        p.restore();
+    }
     paint_hex_grid(p, state_->lvl_def.target, k_board_sz, k_target_hud_params);
     paint_stamps(p, stamps_viewports_, state_->lvl_def.stamps);
 
@@ -274,7 +287,7 @@ void jw::game_board::paintEvent(QPaintEvent*) {
 }
 
 void jw::game_board::set(const flipper_level& lvl, bool has_next_level, board_mode mode,
-                         bool show_play_stamp_labels) {
+                         bool display_labels) {
 
     mode_ = mode;
     state_ = level_state{
@@ -304,7 +317,7 @@ void jw::game_board::set(const flipper_level& lvl, bool has_next_level, board_mo
         label->move(qRound(viewport.origin.x) - label->width() / 2,
                     qRound(viewport.origin.y + k_stamp_highlight_scale * viewport.hex_radius));
     }
-    set_stamp_labels_visible(mode == board_mode::edit || show_play_stamp_labels);
+    set_display_labels(display_labels);
     emit coordinates_changed({});
     hover_item_.reset();
     has_next_level_ = has_next_level;
@@ -318,18 +331,23 @@ void jw::game_board::set(const flipper_level& lvl, bool has_next_level, board_mo
 
 }
 
-void jw::game_board::set_stamp_labels_visible(bool visible) {
-    for (auto* label : stamp_labels_) label->setVisible(visible);
+void jw::game_board::set_display_labels(bool enabled) {
+    show_board_coordinates_ = mode_ == board_mode::play && enabled;
+    for (auto* label : stamp_labels_) label->setVisible(mode_ == board_mode::edit || enabled);
+    update();
 }
 
 void jw::game_board::mouseMoveEvent(QMouseEvent* event) {
 
     if (!state_) return;
-    const auto position = from_qt_point(event->position().toPoint());
-    auto cell = screen_loc_to_hex(position, k_params);
-    if (!board_cells().contains(cell)) cell = screen_loc_to_hex(position, k_target_hud_params);
-    emit coordinates_changed(board_cells().contains(cell) ? axial_text(cell) : QString{});
-    if (mode_ == board_mode::edit || state_->state.is_solved_) return;
+    if (mode_ == board_mode::edit) {
+        const auto position = from_qt_point(event->position().toPoint());
+        auto cell = screen_loc_to_hex(position, k_params);
+        if (!board_cells().contains(cell)) cell = screen_loc_to_hex(position, k_target_hud_params);
+        emit coordinates_changed(board_cells().contains(cell) ? axial_text(cell) : QString{});
+        return;
+    }
+    if (state_->state.is_solved_) return;
     hover_item_ = item_at_point(event->position().toPoint(), stamps_viewports_);
     update();
 }

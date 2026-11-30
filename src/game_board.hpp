@@ -24,6 +24,7 @@ namespace jw {
         std::vector<QLabel*> stamp_labels_;
         QLabel* solved_message_;
         bool has_next_level_ = false;
+        bool show_board_coordinates_ = false;
         board_mode mode_ = board_mode::play;
 
     protected:
@@ -35,8 +36,8 @@ namespace jw {
         explicit game_board(QWidget* parent = nullptr);
         void paintEvent(QPaintEvent*) override;
         void set(const flipper_level& lvl, bool has_next_level = false, board_mode mode = board_mode::play,
-                 bool show_play_stamp_labels = false);
-        void set_stamp_labels_visible(bool visible);
+                 bool display_labels = false);
+        void set_display_labels(bool enabled);
 
     signals:
         void solved();
