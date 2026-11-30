@@ -1,5 +1,47 @@
 [
   {
+    "max_moves": 5,
+    "initial_configuration": [],
+    "target": [
+      {
+        "q": 0,
+        "r": 0,
+        "color": 2
+      }
+    ],
+    "stamps": [
+      [
+        {
+          "q": 0,
+          "r": -1,
+          "color": 0
+        },
+        {
+          "q": -1,
+          "r": 1,
+          "color": 0
+        },
+        {
+          "q": 1,
+          "r": 0,
+          "color": 0
+        },
+        {
+          "q": 0,
+          "r": 0,
+          "color": 1
+        }
+      ],
+      [
+        {
+          "q": 0,
+          "r": 0,
+          "color": 0
+        }
+      ]
+    ]
+  },
+  {
     "max_moves": 6,
     "initial_configuration": [],
     "target": [
@@ -150,48 +192,6 @@
           "q": 0,
           "r": 0,
           "color": 1
-        }
-      ]
-    ]
-  },
-  {
-    "max_moves": 5,
-    "initial_configuration": [],
-    "target": [
-      {
-        "q": 0,
-        "r": 0,
-        "color": 2
-      }
-    ],
-    "stamps": [
-      [
-        {
-          "q": 0,
-          "r": -1,
-          "color": 0
-        },
-        {
-          "q": -1,
-          "r": 1,
-          "color": 0
-        },
-        {
-          "q": 1,
-          "r": 0,
-          "color": 0
-        },
-        {
-          "q": 0,
-          "r": 0,
-          "color": 1
-        }
-      ],
-      [
-        {
-          "q": 0,
-          "r": 0,
-          "color": 0
         }
       ]
     ]
