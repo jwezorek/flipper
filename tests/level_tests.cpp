@@ -3,6 +3,7 @@
 #include <QClipboard>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFile>
 #include <QPlainTextEdit>
 #include <QLabel>
 #include <QLineEdit>
@@ -36,6 +37,12 @@ class level_tests : public QObject {
     Q_OBJECT
 
 private slots:
+    void loads_bundled_standard_levels() {
+        const char* path = ":/levels/standard.json";
+        QVERIFY(QFile::exists(path));
+        QVERIFY(!jw::from_json(path).empty());
+    }
+
     void display_key_labels_every_playable_hex_and_stamp() {
         const jw::hex_grid pink{{{0, 0}, 0}};
         jw::main_window window({jw::flipper_level{pink, {}, {pink}}});

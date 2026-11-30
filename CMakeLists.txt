@@ -15,6 +15,7 @@ set(CMAKE_AUTORCC ON)
 set(CMAKE_AUTOUIC ON)
 
 set(flipper_sources
+    levels/levels.qrc
     src/analysis_panel.cpp
     src/level_solver.cpp
     src/placement.cpp
@@ -26,7 +27,6 @@ set(flipper_sources
 )
 
 add_executable(flipper src/main.cpp ${flipper_sources})
-target_compile_definitions(flipper PRIVATE FLIPPER_DEFAULT_LEVELS="${CMAKE_CURRENT_SOURCE_DIR}/levels/test.json")
 
 target_link_libraries(
     flipper PRIVATE 
