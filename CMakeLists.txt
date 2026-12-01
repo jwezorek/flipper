@@ -18,6 +18,9 @@ set(flipper_sources
     levels/levels.qrc
     src/analysis_panel.cpp
     src/level_solver.cpp
+    src/pattern_search.cpp
+    src/pattern_gallery.cpp
+    src/hex_paint.cpp
     src/placement.cpp
     src/edit_mode.cpp
     src/main_window.cpp

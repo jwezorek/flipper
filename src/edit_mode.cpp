@@ -1,5 +1,6 @@
 #include "edit_mode.hpp"
 #include "analysis_panel.hpp"
+#include "pattern_gallery.hpp"
 #include "game_board.hpp"
 
 #include <QBoxLayout>
@@ -149,6 +150,15 @@ jw::edit_mode::edit_mode(std::vector<flipper_level>& levels, std::size_t& level_
     rows->addWidget(analysis_);
     connect(analysis_, &analysis_panel::analyze_requested, this, [this] {
         analysis_->start(levels_.at(level_index_));
+    });
+    connect(analysis_, &analysis_panel::patterns_requested, this, [this] {
+        auto* browser = new pattern_gallery(this);
+        browser->setAttribute(Qt::WA_DeleteOnClose);
+        connect(browser, &QDialog::accepted, this, [this, browser] {
+            levels_.at(level_index_).target = browser->selected_target();
+            emit level_changed();
+        });
+        browser->start(levels_.at(level_index_));
     });
 }
 

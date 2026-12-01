@@ -1,4 +1,5 @@
 #include "level_solver.hpp"
+#include "board_layout.hpp"
 
 #include <algorithm>
 #include <array>
@@ -8,7 +9,6 @@
 
 namespace {
     using namespace jw;
-    constexpr int cell_count = 1 + 3 * k_board_sz * (k_board_sz + 1);
     constexpr int bit_count = 2 * cell_count;
     using mask = std::bitset<bit_count>;
 
@@ -17,21 +17,7 @@ namespace {
         return static_cast<int>(((effect | (effect >> cell_count)) << cell_count).count());
     }
 
-    struct board_encoding {
-        std::vector<hex_coords> cells;
-        hex_map<int> index;
-
-        board_encoding() {
-            for (int q = -k_board_sz; q <= k_board_sz; ++q) {
-                for (int r = -k_board_sz; r <= k_board_sz; ++r) {
-                    if (board_cells().contains({q, r})) {
-                        index.emplace(hex_coords{q, r}, static_cast<int>(cells.size()));
-                        cells.push_back({q, r});
-                    }
-                }
-            }
-        }
-
+    struct board_encoding : board_layout {
         mask encode(const hex_grid& grid) const {
             mask result;
             for (const auto& [cell, color] : grid) {

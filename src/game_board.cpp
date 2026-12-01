@@ -2,6 +2,7 @@
 #include "edit_mode.hpp"
 #include "main_window.hpp"
 #include "hex_grid.hpp"
+#include "hex_paint.hpp"
 #include "move_text.hpp"
 #include <QLabel>
 #include <QMouseEvent>
@@ -22,7 +23,6 @@ namespace {
         using Fs::operator()...;
     };
     
-    constexpr float k_grid_outline_width = 1.0f;
     constexpr float k_selected_stamp_outline_width = 3.0f;
     constexpr float k_hovered_stamp_outline_width = 1.0f;
     constexpr QColor k_stamp_shadow_color(0, 0, 0, 128);
@@ -35,11 +35,6 @@ namespace {
     constexpr float k_marg_y = 30.0f;
     constexpr bool k_pointy_hexes = false;
 
-    const auto k_palette = std::array<QColor, jw::k_max_color_index + 1>{
-        QColor::fromString("#ef476f"),
-        QColor::fromString("#ffd166"),
-        QColor::fromString("#06d6a0")
-    };
     const auto k_bkgd_color = QColor::fromString("#118ab2");
 
     jw::hex_grid_viewport k_params{
@@ -74,53 +69,8 @@ namespace {
         return std::sqrt(diff.x * diff.x + diff.y * diff.y);
     }
 
-    QPolygonF cell_polygon(const jw::hex_coords& hex,
-            const jw::hex_grid_viewport& params, double scale = 1.0) {
-        return jw::hexagon_vertices(hex, params, scale) | rv::transform(
-            [](const auto& pt)->QPointF {
-                return { pt.x, pt.y };
-            }
-        ) | r::to<QPolygonF>();
-    }
-
     QRectF pad(QPointF p, float amount) {
         return QRectF(p.x() - amount, p.y() - amount, 2.0f * amount, 2.0f * amount);
-    }
-
-    void paint_tiles(QPainter& p, const jw::hex_grid& tiles,
-            const jw::hex_grid_viewport& params) {
-
-        static std::vector<QBrush> palette;
-        if (palette.empty()) {
-            palette = k_palette | rv::transform(
-                [](const auto& color)->QBrush {
-                    return QBrush(color);
-                }
-            ) | r::to<std::vector>();
-        }
-
-        for (const auto& [loc, color] : tiles) {
-            if (color < 0 || color >= palette.size()) {
-                continue;
-            }
-            p.setBrush(palette[color]);
-            p.drawPolygon(cell_polygon(loc, params));
-        }
-    }
-
-    void paint_hex_grid(QPainter& p, const jw::hex_grid& tiles, int sz, 
-            const jw::hex_grid_viewport& params) {
-
-        p.setRenderHint(QPainter::Antialiasing);
-        p.setBrush(Qt::white);
-        p.setPen(QPen(Qt::black, k_grid_outline_width));
-
-        auto cells = jw::hex_grid_cells(sz);
-        for (const auto& hex : cells) {
-            p.drawPolygon(cell_polygon(hex, params));
-        }
-
-        paint_tiles(p, tiles, params);
     }
 
     jw::hex_grid_viewport make_nth_stamp_viewport(int i, float left, float top, 

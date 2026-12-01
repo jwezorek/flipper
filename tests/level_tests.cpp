@@ -1,18 +1,23 @@
 #include "main_window.hpp"
 #include "level_solver.hpp"
+#include "pattern_search.hpp"
 #include <QClipboard>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QDialog>
 #include <QFile>
 #include <QPlainTextEdit>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListWidget>
 #include <QPointer>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QSpinBox>
 #include <QTemporaryDir>
 #include <QTest>
+#include <algorithm>
 
 namespace {
     const QPoint first_stamp{942, 360};
@@ -29,6 +34,20 @@ namespace {
             if (widget->isVisible() && widget->objectName() == "solutionMoves")
                 return qobject_cast<QPlainTextEdit*>(widget);
         }
+        return nullptr;
+    }
+
+    const jw::found_pattern* pattern_with_target(const std::vector<jw::found_pattern>& patterns,
+                                                const jw::hex_grid& target) {
+        for (const auto& pattern : patterns)
+            for (const auto& example : pattern.examples)
+                if (example.target == target) return &pattern;
+        return nullptr;
+    }
+
+    QCheckBox* filter_box(QDialog& dialog, const QString& label) {
+        for (auto* box : dialog.findChildren<QCheckBox*>())
+            if (box->text() == label) return box;
         return nullptr;
     }
 }
@@ -195,6 +214,160 @@ private slots:
         check({{{{10, 0}, 0}}, {{{10, 0}, 0}, {{4, 0}, 0}}, {red}}, 1, 1);
     }
 
+    void finds_a_pattern_that_requires_twelve_moves() {
+        const jw::hex_grid yellow{{{0, 0}, 1}}, pink{{{0, 0}, 0}};
+        jw::flipper_level level{yellow, {}, {pink}};
+        for (jw::hex_coords cell : {jw::hex_coords{-4, 0}, {-4, 2}, {-4, 4}, {-2, -2},
+                                    {-2, 4}, {0, -4}, {0, 4}, {2, -4}, {2, 2},
+                                    {4, -4}, {4, -2}, {4, 0}})
+            level.initial_configuration.emplace(cell, 0);
+        const auto patterns = jw::find_patterns(level, 12);
+        const auto* singleton = pattern_with_target(patterns, yellow);
+        QVERIFY(singleton);
+        const auto* example = jw::matching_example(*singleton, {});
+        QVERIFY(example);
+        QCOMPARE(example->moves.size(), 12u);
+        auto replay = level.initial_configuration;
+        for (const auto& move : example->moves)
+            jw::apply_stamp(move.center, replay, level.stamps.at(move.stamp));
+        QVERIFY(replay == yellow);
+        level.max_moves = 11;
+        QVERIFY(!pattern_with_target(jw::find_patterns(level, 12), yellow));
+        level.max_moves = 0;
+        QVERIFY(jw::find_patterns(level, 12).empty());
+    }
+
+    void groups_matching_examples_and_distinguishes_touching_from_clipping() {
+        const jw::hex_grid pink{{{0, 0}, 0}}, pair{{{0, 0}, 0}, {{1, 0}, 0}};
+        const auto patterns = jw::find_patterns({{}, {}, {pair, pink}}, 1);
+        QCOMPARE(patterns.size(), 2u);
+        const auto* singleton = pattern_with_target(patterns, pink);
+        QVERIFY(singleton);
+        QVERIFY(singleton->rotational && singleton->mirrored);
+        const auto* middle = jw::matching_example(*singleton, {true, false, true, false});
+        QVERIFY(middle && middle->target == pink);
+        const auto* edge = jw::matching_example(*singleton, {false, true, false, true});
+        QVERIFY(edge && edge->clipped && !edge->centered);
+        QCOMPARE(edge->moves.size(), 1u);
+        const auto move = edge->moves.front();
+        QCOMPARE(move.stamp, 0u);
+        QVERIFY(move.clipped);
+        QVERIFY(!jw::board_cells().contains(move.center + jw::hex_coords{1, 0}));
+        const jw::hex_grid expected{{move.center, 0}};
+        QVERIFY(edge->target == expected);
+        QVERIFY(jw::matching_example(*singleton, {false, true, true, false}));
+        // The shape has both a centered example and a clipped example, but no centered clipped one.
+        QVERIFY(!jw::matching_example(*singleton, {true, false, false, true}));
+
+        const jw::hex_grid yellow{{{0, 0}, 1}}, boundary{{{4, 0}, 0}}, green_boundary{{{4, 0}, 2}};
+        const auto touching = jw::find_patterns({boundary, {}, {yellow}}, 1);
+        const auto* green = pattern_with_target(touching, green_boundary);
+        QVERIFY(green);
+        QVERIFY(jw::matching_example(*green, {false, true, true, false}));
+        QVERIFY(!jw::matching_example(*green, {true, true, false, true}));
+    }
+
+    void prefers_edge_free_examples_then_fewer_moves_within_the_chosen_depth() {
+        const jw::hex_grid pink{{{0, 0}, 0}}, yellow{{{0, 0}, 1}}, green{{{0, 0}, 2}};
+        const jw::hex_grid pair{{{0, 0}, 0}, {{1, 0}, 0}};
+        const auto patterns = jw::find_patterns({{}, {}, {pair, yellow, green}}, 2);
+        const auto* singleton = pattern_with_target(patterns, pink);
+        QVERIFY(singleton);
+        const auto* preferred = jw::matching_example(*singleton, {});
+        QVERIFY(preferred && !preferred->clipped);
+        QCOMPARE(preferred->moves.size(), 2u);
+        const auto* shallow = jw::matching_example(*singleton, {}, 1);
+        QVERIFY(shallow && shallow->clipped);
+        QCOMPARE(shallow->moves.size(), 1u);
+        const auto* clipped = jw::matching_example(*singleton, {true, true, false, true});
+        QVERIFY(clipped && clipped->clipped);
+        QCOMPARE(clipped->moves.size(), 1u);
+    }
+
+    void counts_clipped_moves_even_when_their_xor_effect_cancels() {
+        const jw::hex_grid yellow{{{0, 0}, 1}};
+        const jw::pattern_filters centered_and_clipped{true, false, false, true};
+        auto check = [&](const jw::hex_grid& stamp, int depth) {
+            const jw::flipper_level level{{}, {}, {yellow, stamp}};
+            const auto patterns = jw::find_patterns(level, depth);
+            const auto* singleton = pattern_with_target(patterns, yellow);
+            QVERIFY(singleton);
+            QVERIFY(!jw::matching_example(*singleton, centered_and_clipped, depth - 1));
+            const auto* example = jw::matching_example(*singleton, centered_and_clipped, depth);
+            QVERIFY(example);
+            auto replay = level.initial_configuration;
+            int clipped_moves = 0;
+            for (const auto& move : example->moves) {
+                const auto& used = level.stamps.at(move.stamp);
+                QCOMPARE(move.clipped, jw::place_stamp(move.center, used).clipped);
+                if (move.clipped) ++clipped_moves;
+                jw::apply_stamp(move.center, replay, used);
+            }
+            QVERIFY(clipped_moves > 0);
+            QVERIFY(replay == yellow && example->target == replay);
+        };
+        check({{{1, 0}, 0}}, 2);              // One completely clipped placement.
+        check({{{0, 0}, 0}, {{1, 0}, 0}}, 3); // Two clipped placements cancel.
+    }
+
+    void classifies_connected_colored_shapes_and_both_center_coordinates() {
+        // Reflection through the three tiles fixes their different colors. Rotation swaps the ends.
+        const jw::hex_grid line{{{-1, 0}, 0}, {{0, 0}, 1}, {{1, 0}, 2}};
+        const jw::hex_grid turned{{{0, -1}, 0}, {{0, 0}, 1}, {{0, 1}, 2}};
+        const auto patterns = jw::find_patterns({{}, {}, {line, turned}}, 1);
+        int full_lines = 0;
+        for (const auto& pattern : patterns) {
+            const auto* centered = jw::matching_example(pattern, {true, false, true, false});
+            if (!centered || centered->target.size() != 3) continue;
+            ++full_lines;
+            QVERIFY(pattern.mirrored && !pattern.rotational);
+            QVERIFY(centered->target == line || centered->target == turned);
+        }
+        QCOMPARE(full_lines, 1);
+
+        // This ring repeats after a half turn. Reflecting it reverses the
+        // color order, and both versions share one rotation-only entry.
+        jw::hex_grid ring, reflection;
+        int color = 0;
+        for (auto cell : jw::neighbors({0, 0}, false)) {
+            ring.emplace(cell, color);
+            reflection.emplace(jw::hex_coords{cell.r, cell.q}, color);
+            color = (color + 1) % 3;
+        }
+        const auto rings = jw::find_patterns({{}, {}, {ring, reflection}}, 1);
+        int complete_rings = 0;
+        for (const auto& group : rings) {
+            if (group.examples.front().target.size() == 6) {
+                ++complete_rings;
+                QVERIFY(group.rotational && !group.mirrored);
+            }
+        }
+        QCOMPARE(complete_rings, 1);
+
+        const jw::hex_grid triangle{{{0, 0}, 0}, {{1, 0}, 1}, {{0, 1}, 2}};
+        const jw::hex_grid disconnected{{{-1, 0}, 0}, {{1, 0}, 0}};
+        for (const auto& stamp : {triangle, disconnected}) {
+            for (const auto& group : jw::find_patterns({{}, {}, {stamp}}, 1))
+                for (const auto& example : group.examples)
+                    QVERIFY(example.target.size() < stamp.size());
+        }
+
+        // An adjacent pair can sum to zero on one axis, never on both.
+        const jw::hex_grid yellow{{{0, 0}, 1}};
+        for (jw::hex_coords fixed : {jw::hex_coords{0, 1}, {1, 0}}) {
+            const auto pairs = jw::find_patterns({{{fixed, 0}}, {}, {yellow}}, 1);
+            bool found_pair = false;
+            for (const auto& group : pairs) {
+                const auto* example = jw::matching_example(group, {});
+                QVERIFY(example);
+                if (example->target.size() != 2) continue;
+                found_pair = true;
+                QVERIFY(!jw::matching_example(group, {true, false, true, true}));
+            }
+            QVERIFY(found_pair);
+        }
+    }
+
     void interrupted_search_retains_reachable_witness() {
         const jw::hex_grid red{{{0, 0}, 0}}, yellow{{{0, 0}, 1}}, green{{{0, 0}, 2}};
         const jw::flipper_level level{{}, {{{1, -2}, 2}, {{-1, 1}, 1}}, {red, yellow, green}};
@@ -209,6 +382,168 @@ private slots:
         const auto cancelled = jw::analyze_level(level, stop.get_token());
         QVERIFY(cancelled.overall.status == jw::search_status::unfinished);
         QVERIFY(cancelled.overall.moves.empty());
+    }
+
+    void pattern_browser_offers_depths_up_to_the_level_limit() {
+        jw::main_window window({jw::flipper_level{}, {{}, {}, {}, 2}, {{}, {}, {}, 0}});
+        window.show();
+        QTest::keyClick(&window, Qt::Key_E);
+        auto* browse = window.findChild<QPushButton*>("findPatterns");
+        auto* number = window.findChild<QSpinBox*>("levelNumber");
+        QVERIFY(browse && number);
+        for (int maximum : {12, 2, 0}) {
+            browse->click();
+            QPointer<QDialog> dialog = window.findChild<QDialog*>("patternGallery");
+            QVERIFY(dialog && dialog->isVisible());
+            auto* depth = dialog->findChild<QComboBox*>("patternDepth");
+            auto* use = dialog->findChild<QPushButton*>("usePattern");
+            QVERIFY(depth && use);
+            QCOMPARE(depth->currentData().toInt(), std::min(3, maximum));
+            QCOMPARE(depth->count(), std::max(1, maximum));
+            for (int i = 0; i < depth->count(); ++i)
+                QCOMPARE(depth->itemData(i).toInt(), maximum == 0 ? 0 : i + 1);
+            if (maximum == 0) {
+                QVERIFY(!use->isEnabled());
+                QVERIFY(!depth->isEnabled());
+            }
+            dialog->reject();
+            QTRY_VERIFY(dialog.isNull());
+            number->stepUp();
+        }
+    }
+
+    void keeps_the_selected_shape_when_its_placement_changes() {
+        const jw::hex_grid pink{{{0, 0}, 0}}, yellow{{{0, 0}, 1}};
+        jw::main_window window({jw::flipper_level{{}, {}, {pink, yellow}}});
+        window.show();
+        QTest::keyClick(&window, Qt::Key_E);
+        auto* browse = window.findChild<QPushButton*>("findPatterns");
+        QVERIFY(browse);
+        browse->click();
+        QPointer<QDialog> dialog = window.findChild<QDialog*>("patternGallery");
+        QVERIFY(dialog);
+        auto* gallery = dialog->findChild<QListWidget*>();
+        auto* depth = dialog->findChild<QComboBox*>("patternDepth");
+        auto* moves = dialog->findChild<QLabel*>("patternMoves");
+        auto* status = dialog->findChild<QLabel*>("patternStatus");
+        auto* middle = filter_box(*dialog, "Centered on board");
+        auto* off_center = filter_box(*dialog, "Off-center");
+        QLabel* preview = nullptr;
+        for (auto* label : dialog->findChildren<QLabel*>())
+            if (label->accessibleName() == "Target placement on the board") preview = label;
+        QVERIFY(gallery && depth && moves && status && middle && off_center && preview);
+        depth->setCurrentIndex(depth->findData(1));
+        off_center->setChecked(false);
+        QTRY_COMPARE(gallery->count(), 2);
+        gallery->setCurrentRow(1);
+        const auto selected = gallery->currentItem()->data(Qt::UserRole);
+        QVERIFY(selected.isValid());
+        const auto center_move = moves->text();
+        QVERIFY(center_move.endsWith(" at (0, 0)"));
+        const auto center_image = preview->pixmap().toImage();
+        QVERIFY(!center_image.isNull());
+
+        off_center->setChecked(true);
+        middle->setChecked(false);
+        QCOMPARE(gallery->count(), 2);
+        QVERIFY(gallery->currentItem());
+        QCOMPARE(gallery->currentItem()->data(Qt::UserRole), selected);
+        QCOMPARE(moves->text().section(" at ", 0, 0), center_move.section(" at ", 0, 0));
+        QVERIFY(moves->text() != center_move);
+        const auto shifted = preview->pixmap().toImage();
+        QVERIFY(!shifted.isNull() && shifted != center_image);
+
+        // Queue several searches before the event loop can deliver any of their snapshots.
+        for (int limit : {12, 2, 12, 1}) depth->setCurrentIndex(depth->findData(limit));
+        QTRY_VERIFY(status->text().contains("reachable within 1 move"));
+        QCOMPARE(gallery->count(), 2);
+        for (int row = 0; row < gallery->count(); ++row) {
+            gallery->setCurrentRow(row);
+            QVERIFY(!moves->text().contains('\n'));
+        }
+        depth->setCurrentIndex(depth->findData(12));
+        dialog->reject();
+        QTRY_VERIFY(dialog.isNull());
+    }
+
+    void uses_the_target_reached_by_the_displayed_off_center_clipped_moves() {
+        const jw::hex_grid initial{{{-4, 0}, 0}, {{4, 0}, 0}, {{0, 1}, 1}};
+        const jw::hex_grid original_target{{{1, -1}, 2}}, yellow{{{0, 1}, 1}};
+        const jw::hex_grid left{{{0, 0}, 0}, {{-1, 0}, 0}}, right{{{0, 0}, 0}, {{1, 0}, 0}};
+        const std::vector<jw::hex_grid> stamps{left, right};
+        jw::main_window window({jw::flipper_level{initial, original_target, stamps, 2}});
+        window.show();
+        QTest::keyClick(&window, Qt::Key_E);
+        auto* browse = window.findChild<QPushButton*>("findPatterns");
+        auto* path = window.findChild<QLineEdit*>("levelPath");
+        auto* save = window.findChild<QPushButton*>("saveLevels");
+        QVERIFY(browse && path && save);
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        path->setText(dir.filePath("patterns.json"));
+        for (bool apply : {false, true}) {
+            browse->click();
+            QPointer<QDialog> dialog = window.findChild<QDialog*>("patternGallery");
+            QVERIFY(dialog);
+            auto* gallery = dialog->findChild<QListWidget*>();
+            auto* depth = dialog->findChild<QComboBox*>("patternDepth");
+            auto* moves = dialog->findChild<QLabel*>("patternMoves");
+            auto* status = dialog->findChild<QLabel*>("patternStatus");
+            auto* use = dialog->findChild<QPushButton*>("usePattern");
+            auto* middle = filter_box(*dialog, "Centered on board");
+            auto* off_center = filter_box(*dialog, "Off-center");
+            auto* free = filter_box(*dialog, "Without edge effects");
+            auto* clipped = filter_box(*dialog, "With edge effects");
+            QVERIFY(gallery && depth && moves && status && use && middle && off_center && free && clipped);
+            QVERIFY(middle->isChecked() && off_center->isChecked() && free->isChecked() && clipped->isChecked());
+            QTRY_VERIFY(use->isEnabled());
+            middle->setChecked(false);
+            free->setChecked(false);
+            QCOMPARE(gallery->count(), 1);
+            off_center->setChecked(false);
+            QCOMPARE(gallery->count(), 0);
+            QVERIFY(!use->isEnabled() && moves->text().isEmpty());
+            QVERIFY(status->text().contains("placement", Qt::CaseInsensitive));
+            off_center->setChecked(true);
+            clipped->setChecked(false);
+            QCOMPARE(gallery->count(), 0);
+            QVERIFY(!use->isEnabled());
+            QVERIFY(status->text().contains("stamp moves", Qt::CaseInsensitive));
+            clipped->setChecked(true);
+
+            depth->setCurrentIndex(depth->findData(1));
+            QTRY_COMPARE(gallery->count(), 0);
+            QVERIFY(!use->isEnabled());
+            depth->setCurrentIndex(depth->findData(2));
+            QTRY_COMPARE(gallery->count(), 1);
+            QVERIFY(use->isEnabled());
+            const auto lines = moves->text().split('\n');
+            QCOMPARE(lines.size(), 2);
+            auto replay = initial;
+            const QRegularExpression format(R"(^(\d+)\. Stamp (\d+) at \((-?\d+), (-?\d+)\) \(clipped\)$)");
+            for (int i = 0; i < lines.size(); ++i) {
+                const auto match = format.match(QString(lines[i]).replace(QChar(0x2212), '-'));
+                QVERIFY2(match.hasMatch(), qPrintable(lines[i]));
+                QCOMPARE(match.captured(1).toInt(), i + 1);
+                const int stamp = match.captured(2).toInt() - 1;
+                QVERIFY(stamp >= 0 && stamp < static_cast<int>(stamps.size()));
+                const jw::hex_coords at{match.captured(3).toInt(), match.captured(4).toInt()};
+                QVERIFY(jw::board_cells().contains(at));
+                QVERIFY(jw::place_stamp(at, stamps[stamp]).clipped);
+                jw::apply_stamp(at, replay, stamps[stamp]);
+            }
+            QVERIFY(replay == yellow);
+            if (apply) use->click();
+            else dialog->reject();
+            QTRY_VERIFY(dialog.isNull());
+            save->click();
+            const auto saved = jw::from_json(path->text().toStdString());
+            QCOMPARE(saved.size(), 1u);
+            QVERIFY(saved.front().target == (apply ? replay : original_target));
+            QVERIFY(saved.front().initial_configuration == initial);
+            QVERIFY(saved.front().stamps == stamps);
+            QCOMPARE(saved.front().max_moves.value_or(-1), 2);
+        }
     }
 
     void inspects_unsaved_target_and_copies_its_stamp_center() {

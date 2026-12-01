@@ -43,6 +43,8 @@ jw::analysis_panel::analysis_panel(QWidget* parent) : QWidget(parent) {
     row->setContentsMargins(0, 0, 0, 0);
     analyze_ = new QPushButton(tr("Analyze level"), this);
     analyze_->setObjectName("analyzeLevel");
+    patterns_ = new QPushButton(tr("Find patterns\u2026"), this);
+    patterns_->setObjectName("findPatterns");
     status_ = new QLabel(this);
     status_->setObjectName("analysisStatus");
     coordinates_ = new QLabel(this);
@@ -55,6 +57,7 @@ jw::analysis_panel::analysis_panel(QWidget* parent) : QWidget(parent) {
     copy_ = new QPushButton(tr("Copy moves"), this);
     copy_->setObjectName("copyMoves");
     row->addWidget(analyze_);
+    row->addWidget(patterns_);
     row->addWidget(status_, 1);
     row->addWidget(variant_);
     row->addWidget(show_);
@@ -67,6 +70,7 @@ jw::analysis_panel::analysis_panel(QWidget* parent) : QWidget(parent) {
     moves_window_.setReadOnly(true);
     moves_window_.setAttribute(Qt::WA_QuitOnClose, false);
     moves_window_.resize(400, 240);
+    connect(patterns_, &QPushButton::clicked, this, &analysis_panel::patterns_requested);
     connect(analyze_, &QPushButton::clicked, this, [this] {
         if (worker_) {
             stop_.request_stop();
@@ -104,6 +108,7 @@ void jw::analysis_panel::clear(bool has_level) {
     status_->clear();
     analyze_->setText(tr("Analyze level"));
     analyze_->setEnabled(has_level);
+    patterns_->setEnabled(has_level);
 }
 
 void jw::analysis_panel::start(flipper_level level) {

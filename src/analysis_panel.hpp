@@ -21,6 +21,7 @@ namespace jw {
 
     signals:
         void analyze_requested();
+        void patterns_requested();
 
     private:
         void display(level_analysis result, bool finished);
@@ -29,6 +30,7 @@ namespace jw {
         const solution& selected_solution() const;
 
         QPushButton* analyze_;
+        QPushButton* patterns_;
         QPushButton* show_;
         QPushButton* copy_;
         QLabel* status_;
