@@ -224,7 +224,7 @@ private slots:
         auto* copy = window.findChild<QPushButton*>("copyMoves");
         QVERIFY(board && analyze && coords && status && show && copy);
         const QPoint target_hex{115, 64}, board_hex{538, 243};
-        const QString axial = QStringLiteral("q = 1, r = \u22122");
+        const QString axial = QStringLiteral("(1, \u22122)");
         QTest::mouseMove(board, board_hex);
         QCOMPARE(coords->text(), axial);
         click(*board, target_hex);
@@ -249,7 +249,7 @@ private slots:
         QCOMPARE(moves->windowModality(), Qt::NonModal);
         moves->selectAll();
         moves->copy();
-        const auto line = "1. Stamp 2 at (" + axial + ")";
+        const auto line = "1. Stamp 2 at " + axial;
         QCOMPARE(QApplication::clipboard()->text(), line);
         copy->click();
         QCOMPARE(moves->toPlainText(), line);
@@ -299,7 +299,7 @@ private slots:
         auto* moves = visible_moves_window();
         QVERIFY(moves);
         copy->click();
-        const QString clipped = "1. Stamp 1 at (q = 4, r = 0) (clipped)";
+        const QString clipped = "1. Stamp 1 at (4, 0) (clipped)";
         QCOMPARE(QApplication::clipboard()->text(), clipped);
         QCOMPARE(moves->toPlainText(), clipped);
         variant->setCurrentIndex(1);
@@ -315,7 +315,7 @@ private slots:
         QStringList stamps;
         for (int i = 0; i < 2; ++i) {
             QVERIFY(lines[i].startsWith(QString::number(i + 1) + ". "));
-            QVERIFY(lines[i].endsWith(" at (q = 4, r = 0)"));
+            QVERIFY(lines[i].endsWith(" at (4, 0)"));
             stamps << lines[i].section(' ', 1, 2);
         }
         stamps.sort();

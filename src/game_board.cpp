@@ -253,8 +253,7 @@ void jw::game_board::paintEvent(QPaintEvent*) {
         p.setPen(Qt::black);
         for (auto cell : board_cells()) {
             const auto center = to_qt_point(hex_to_screen_loc(cell, k_params));
-            p.drawText(pad(center, k_cell_sz * 0.66f), Qt::AlignCenter,
-                       axial_text(cell).replace(", ", "\n"));
+            p.drawText(pad(center, k_cell_sz * 0.66f), Qt::AlignCenter, axial_text(cell));
         }
         p.restore();
     }
