@@ -250,7 +250,7 @@ void jw::game_board::set(const flipper_level& lvl, bool has_next_level, board_mo
         game_state {
             lvl.initial_configuration,
             std::nullopt,
-            lvl.initial_configuration == lvl.target
+            same_tiles(lvl.initial_configuration, lvl.target)
         }
     };
     stamps_viewports_ = make_stamp_viewports(lvl.stamps.size());
@@ -385,7 +385,7 @@ void jw::game_board::mousePressEvent(QMouseEvent* event) {
                         state_->lvl_def.stamps.at(*state_->state.current_stamp_)
                     );
                     state_->state.history.push_back({*state_->state.current_stamp_, hex});
-                    if (state_->state.current_tiles_ == state_->lvl_def.target) {
+                    if (same_tiles(state_->state.current_tiles_, state_->lvl_def.target)) {
                         state_->state.is_solved_ = true;
                         state_->state.current_stamp_.reset();
                         hover_item_.reset();

@@ -9,24 +9,21 @@ jw::placement jw::place_stamp(hex_coords center, const hex_grid& stamp) {
     static const auto offsets = neighbors({0, 0}, true);
     placement result;
     for (const auto offset : offsets) {
-        const auto cell = stamp.find(offset);
-        if (cell == stamp.end()) continue;
+        const auto color = tile_at(stamp, offset);
+        if (!is_color(color)) continue;
         const auto position = center + offset;
-        if (board_cells().contains(position)) result.tiles.emplace(position, cell->second);
+        if (board_cells().contains(position)) result.tiles.emplace(position, color);
         else result.clipped = true;
     }
     return result;
 }
 
-unsigned jw::color_bits(int color) {
-    return static_cast<unsigned>(color + 1);
-}
-
 void jw::apply_stamp(hex_coords center, hex_grid& board, const hex_grid& stamp) {
     for (const auto& [position, color] : place_stamp(center, stamp).tiles) {
-        const auto tile = board.find(position);
-        const auto bits = color_bits(color) ^ (tile == board.end() ? 0u : color_bits(tile->second));
-        if (bits) board[position] = static_cast<int>(bits - 1);
+        const auto current = tile_at(board, position);
+        if (current != tile::empty && !is_color(current)) continue;
+        const auto result = static_cast<tile>(static_cast<unsigned>(current) ^ static_cast<unsigned>(color));
+        if (result != tile::empty) board[position] = result;
         else board.erase(position);
     }
 }

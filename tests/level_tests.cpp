@@ -20,6 +20,8 @@
 #include <algorithm>
 
 namespace {
+    using jw::tile::color_1, jw::tile::color_2, jw::tile::color_3;
+
     const QPoint first_stamp{942, 360};
     const QPoint center{470, 360};
     const QPoint above_center{470, 282};
@@ -56,6 +58,25 @@ class level_tests : public QObject {
     Q_OBJECT
 
 private slots:
+    void empty_tiles_preserve_sparse_stamp_behavior() {
+        const jw::hex_coords edge{4, 0};
+        const jw::hex_grid stamp{{{0, 0}, color_2}, {{1, 0}, jw::tile::empty}};
+        const jw::hex_grid yellow{{edge, color_2}};
+        const auto placement = jw::place_stamp(edge, stamp);
+        QVERIFY(!placement.clipped);
+        QVERIFY(placement.tiles == yellow);
+
+        jw::hex_grid board{{edge, jw::tile::empty}};
+        QVERIFY(jw::same_tiles(board, {}));
+        jw::apply_stamp(edge, board, stamp);
+        QVERIFY(board == yellow);
+        jw::apply_stamp(edge, board, {{{0, 0}, color_1}});
+        QCOMPARE(board.at(edge), color_3);
+        jw::apply_stamp(edge, board, {{{0, 0}, color_3}});
+        QVERIFY(board.empty());
+        QCOMPARE(jw::tile_at(board, edge), jw::tile::empty);
+    }
+
     void loads_bundled_standard_levels() {
         const char* path = ":/levels/standard.json";
         QVERIFY(QFile::exists(path));
@@ -78,7 +99,7 @@ private slots:
     }
 
     void undo_restores_a_move_after_reaching_the_edited_limit() {
-        const jw::hex_grid pink{{{0, 0}, 0}};
+        const jw::hex_grid pink{{{0, 0}, color_1}};
         jw::main_window window({jw::flipper_level{{}, pink, {pink}}});
         window.show();
         auto* board = window.findChild<jw::game_board*>();
@@ -109,7 +130,7 @@ private slots:
     }
 
     void display_key_labels_every_playable_hex_and_stamp() {
-        const jw::hex_grid pink{{{0, 0}, 0}};
+        const jw::hex_grid pink{{{0, 0}, color_1}};
         jw::main_window window({jw::flipper_level{pink, {}, {pink}}});
         window.show();
         auto* board = window.findChild<jw::game_board*>();
@@ -137,8 +158,8 @@ private slots:
     }
 
     void remembers_play_display_across_modes_and_levels() {
-        const jw::hex_grid pink{{{0, 0}, 0}};
-        const jw::flipper_level level{{}, {{{0, 0}, 0}, {{0, -1}, 0}}, {pink, {}}};
+        const jw::hex_grid pink{{{0, 0}, color_1}};
+        const jw::flipper_level level{{}, {{{0, 0}, color_1}, {{0, -1}, color_1}}, {pink, {}}};
         jw::main_window window({level, level});
         window.show();
         QPointer<jw::game_board> board = window.findChild<jw::game_board*>();
@@ -174,9 +195,9 @@ private slots:
     }
 
     void solves_and_replays_both_placement_rules() {
-        const jw::hex_grid red{{{0, 0}, 0}}, yellow{{{0, 0}, 1}}, green{{{0, 0}, 2}};
-        const jw::hex_grid pair{{{0, 0}, 0}, {{1, 0}, 0}};
-        const jw::hex_grid boundary{{{4, 0}, 0}};
+        const jw::hex_grid red{{{0, 0}, color_1}}, yellow{{{0, 0}, color_2}}, green{{{0, 0}, color_3}};
+        const jw::hex_grid pair{{{0, 0}, color_1}, {{1, 0}, color_1}};
+        const jw::hex_grid boundary{{{4, 0}, color_1}};
         auto check = [](const jw::flipper_level& level, int overall, int edge_free) {
             const auto result = jw::analyze_level(level);
             auto replay = [&](const jw::solution& answer, int expected, bool allow_clipping) {
@@ -207,20 +228,20 @@ private slots:
         check({{}, boundary, {pair, red}}, 1, 1);
         check({{}, boundary, {pair}}, 1, -1);
         check({{}, boundary, {pair, yellow, green}}, 1, 2);
-        check({{}, {{{-2, 0}, 2}, {{0, 0}, 2}, {{1, -2}, 2}}, {red, yellow, green}}, 3, 3);
-        check({{}, boundary, {jw::hex_grid{{{1, 0}, 0}}}}, 1, 1);
+        check({{}, {{{-2, 0}, color_3}, {{0, 0}, color_3}, {{1, -2}, color_3}}, {red, yellow, green}}, 3, 3);
+        check({{}, boundary, {jw::hex_grid{{{1, 0}, color_1}}}}, 1, 1);
         // Coordinates outside the playable board can occur in loaded JSON.
-        check({{{{10, 0}, 0}}, boundary, {red}}, -1, -1);
-        check({{{{10, 0}, 0}}, {{{10, 0}, 0}, {{4, 0}, 0}}, {red}}, 1, 1);
+        check({{{{10, 0}, color_1}}, boundary, {red}}, -1, -1);
+        check({{{{10, 0}, color_1}}, {{{10, 0}, color_1}, {{4, 0}, color_1}}, {red}}, 1, 1);
     }
 
     void finds_a_pattern_that_requires_twelve_moves() {
-        const jw::hex_grid yellow{{{0, 0}, 1}}, pink{{{0, 0}, 0}};
+        const jw::hex_grid yellow{{{0, 0}, color_2}}, pink{{{0, 0}, color_1}};
         jw::flipper_level level{yellow, {}, {pink}};
         for (jw::hex_coords cell : {jw::hex_coords{-4, 0}, {-4, 2}, {-4, 4}, {-2, -2},
                                     {-2, 4}, {0, -4}, {0, 4}, {2, -4}, {2, 2},
                                     {4, -4}, {4, -2}, {4, 0}})
-            level.initial_configuration.emplace(cell, 0);
+            level.initial_configuration.emplace(cell, color_1);
         const auto patterns = jw::find_patterns(level, 12);
         const auto* singleton = pattern_with_target(patterns, yellow);
         QVERIFY(singleton);
@@ -238,7 +259,7 @@ private slots:
     }
 
     void groups_matching_examples_and_distinguishes_touching_from_clipping() {
-        const jw::hex_grid pink{{{0, 0}, 0}}, pair{{{0, 0}, 0}, {{1, 0}, 0}};
+        const jw::hex_grid pink{{{0, 0}, color_1}}, pair{{{0, 0}, color_1}, {{1, 0}, color_1}};
         const auto patterns = jw::find_patterns({{}, {}, {pair, pink}}, 1);
         QCOMPARE(patterns.size(), 2u);
         const auto* singleton = pattern_with_target(patterns, pink);
@@ -253,13 +274,13 @@ private slots:
         QCOMPARE(move.stamp, 0u);
         QVERIFY(move.clipped);
         QVERIFY(!jw::board_cells().contains(move.center + jw::hex_coords{1, 0}));
-        const jw::hex_grid expected{{move.center, 0}};
+        const jw::hex_grid expected{{move.center, color_1}};
         QVERIFY(edge->target == expected);
         QVERIFY(jw::matching_example(*singleton, {false, true, true, false}));
         // The shape has both a centered example and a clipped example, but no centered clipped one.
         QVERIFY(!jw::matching_example(*singleton, {true, false, false, true}));
 
-        const jw::hex_grid yellow{{{0, 0}, 1}}, boundary{{{4, 0}, 0}}, green_boundary{{{4, 0}, 2}};
+        const jw::hex_grid yellow{{{0, 0}, color_2}}, boundary{{{4, 0}, color_1}}, green_boundary{{{4, 0}, color_3}};
         const auto touching = jw::find_patterns({boundary, {}, {yellow}}, 1);
         const auto* green = pattern_with_target(touching, green_boundary);
         QVERIFY(green);
@@ -268,8 +289,8 @@ private slots:
     }
 
     void prefers_edge_free_examples_then_fewer_moves_within_the_chosen_depth() {
-        const jw::hex_grid pink{{{0, 0}, 0}}, yellow{{{0, 0}, 1}}, green{{{0, 0}, 2}};
-        const jw::hex_grid pair{{{0, 0}, 0}, {{1, 0}, 0}};
+        const jw::hex_grid pink{{{0, 0}, color_1}}, yellow{{{0, 0}, color_2}}, green{{{0, 0}, color_3}};
+        const jw::hex_grid pair{{{0, 0}, color_1}, {{1, 0}, color_1}};
         const auto patterns = jw::find_patterns({{}, {}, {pair, yellow, green}}, 2);
         const auto* singleton = pattern_with_target(patterns, pink);
         QVERIFY(singleton);
@@ -285,7 +306,7 @@ private slots:
     }
 
     void counts_clipped_moves_even_when_their_xor_effect_cancels() {
-        const jw::hex_grid yellow{{{0, 0}, 1}};
+        const jw::hex_grid yellow{{{0, 0}, color_2}};
         const jw::pattern_filters centered_and_clipped{true, false, false, true};
         auto check = [&](const jw::hex_grid& stamp, int depth) {
             const jw::flipper_level level{{}, {}, {yellow, stamp}};
@@ -306,14 +327,14 @@ private slots:
             QVERIFY(clipped_moves > 0);
             QVERIFY(replay == yellow && example->target == replay);
         };
-        check({{{1, 0}, 0}}, 2);              // One completely clipped placement.
-        check({{{0, 0}, 0}, {{1, 0}, 0}}, 3); // Two clipped placements cancel.
+        check({{{1, 0}, color_1}}, 2);              // One completely clipped placement.
+        check({{{0, 0}, color_1}, {{1, 0}, color_1}}, 3); // Two clipped placements cancel.
     }
 
     void classifies_connected_colored_shapes_and_both_center_coordinates() {
         // Reflection through the three tiles fixes their different colors. Rotation swaps the ends.
-        const jw::hex_grid line{{{-1, 0}, 0}, {{0, 0}, 1}, {{1, 0}, 2}};
-        const jw::hex_grid turned{{{0, -1}, 0}, {{0, 0}, 1}, {{0, 1}, 2}};
+        const jw::hex_grid line{{{-1, 0}, color_1}, {{0, 0}, color_2}, {{1, 0}, color_3}};
+        const jw::hex_grid turned{{{0, -1}, color_1}, {{0, 0}, color_2}, {{0, 1}, color_3}};
         const auto patterns = jw::find_patterns({{}, {}, {line, turned}}, 1);
         int full_lines = 0;
         for (const auto& pattern : patterns) {
@@ -328,11 +349,12 @@ private slots:
         // This ring repeats after a half turn. Reflecting it reverses the
         // color order, and both versions share one rotation-only entry.
         jw::hex_grid ring, reflection;
-        int color = 0;
+        constexpr std::array colors{color_1, color_2, color_3};
+        std::size_t i = 0;
         for (auto cell : jw::neighbors({0, 0}, false)) {
-            ring.emplace(cell, color);
-            reflection.emplace(jw::hex_coords{cell.r, cell.q}, color);
-            color = (color + 1) % 3;
+            ring.emplace(cell, colors[i]);
+            reflection.emplace(jw::hex_coords{cell.r, cell.q}, colors[i]);
+            i = (i + 1) % colors.size();
         }
         const auto rings = jw::find_patterns({{}, {}, {ring, reflection}}, 1);
         int complete_rings = 0;
@@ -344,8 +366,8 @@ private slots:
         }
         QCOMPARE(complete_rings, 1);
 
-        const jw::hex_grid triangle{{{0, 0}, 0}, {{1, 0}, 1}, {{0, 1}, 2}};
-        const jw::hex_grid disconnected{{{-1, 0}, 0}, {{1, 0}, 0}};
+        const jw::hex_grid triangle{{{0, 0}, color_1}, {{1, 0}, color_2}, {{0, 1}, color_3}};
+        const jw::hex_grid disconnected{{{-1, 0}, color_1}, {{1, 0}, color_1}};
         for (const auto& stamp : {triangle, disconnected}) {
             for (const auto& group : jw::find_patterns({{}, {}, {stamp}}, 1))
                 for (const auto& example : group.examples)
@@ -353,9 +375,9 @@ private slots:
         }
 
         // An adjacent pair can sum to zero on one axis, never on both.
-        const jw::hex_grid yellow{{{0, 0}, 1}};
+        const jw::hex_grid yellow{{{0, 0}, color_2}};
         for (jw::hex_coords fixed : {jw::hex_coords{0, 1}, {1, 0}}) {
-            const auto pairs = jw::find_patterns({{{fixed, 0}}, {}, {yellow}}, 1);
+            const auto pairs = jw::find_patterns({{{fixed, color_1}}, {}, {yellow}}, 1);
             bool found_pair = false;
             for (const auto& group : pairs) {
                 const auto* example = jw::matching_example(group, {});
@@ -369,8 +391,8 @@ private slots:
     }
 
     void interrupted_search_retains_reachable_witness() {
-        const jw::hex_grid red{{{0, 0}, 0}}, yellow{{{0, 0}, 1}}, green{{{0, 0}, 2}};
-        const jw::flipper_level level{{}, {{{1, -2}, 2}, {{-1, 1}, 1}}, {red, yellow, green}};
+        const jw::hex_grid red{{{0, 0}, color_1}}, yellow{{{0, 0}, color_2}}, green{{{0, 0}, color_3}};
+        const jw::flipper_level level{{}, {{{1, -2}, color_3}, {{-1, 1}, color_2}}, {red, yellow, green}};
         std::stop_source stop;
         const auto result = jw::analyze_level(level, stop.get_token(),
             [&](const jw::level_analysis&) { stop.request_stop(); });
@@ -413,7 +435,7 @@ private slots:
     }
 
     void keeps_the_selected_shape_when_its_placement_changes() {
-        const jw::hex_grid pink{{{0, 0}, 0}}, yellow{{{0, 0}, 1}};
+        const jw::hex_grid pink{{{0, 0}, color_1}}, yellow{{{0, 0}, color_2}};
         jw::main_window window({jw::flipper_level{{}, {}, {pink, yellow}}});
         window.show();
         QTest::keyClick(&window, Qt::Key_E);
@@ -467,9 +489,9 @@ private slots:
     }
 
     void uses_the_target_reached_by_the_displayed_off_center_clipped_moves() {
-        const jw::hex_grid initial{{{-4, 0}, 0}, {{4, 0}, 0}, {{0, 1}, 1}};
-        const jw::hex_grid original_target{{{1, -1}, 2}}, yellow{{{0, 1}, 1}};
-        const jw::hex_grid left{{{0, 0}, 0}, {{-1, 0}, 0}}, right{{{0, 0}, 0}, {{1, 0}, 0}};
+        const jw::hex_grid initial{{{-4, 0}, color_1}, {{4, 0}, color_1}, {{0, 1}, color_2}};
+        const jw::hex_grid original_target{{{1, -1}, color_3}}, yellow{{{0, 1}, color_2}};
+        const jw::hex_grid left{{{0, 0}, color_1}, {{-1, 0}, color_1}}, right{{{0, 0}, color_1}, {{1, 0}, color_1}};
         const std::vector<jw::hex_grid> stamps{left, right};
         jw::main_window window({jw::flipper_level{initial, original_target, stamps, 2}});
         window.show();
@@ -547,7 +569,7 @@ private slots:
     }
 
     void inspects_unsaved_target_and_copies_its_stamp_center() {
-        const jw::hex_grid pink{{{0, 0}, 0}};
+        const jw::hex_grid pink{{{0, 0}, color_1}};
         jw::main_window window({jw::flipper_level{{}, {}, {{}, pink}}});
         window.show();
         QTest::keyClick(&window, Qt::Key_E);
@@ -613,9 +635,9 @@ private slots:
     }
 
     void switches_and_copies_both_shortest_solutions() {
-        const jw::hex_grid pair{{{0, 0}, 0}, {{1, 0}, 0}};
-        const jw::hex_grid yellow{{{0, 0}, 1}}, green{{{0, 0}, 2}};
-        const jw::hex_grid boundary{{{4, 0}, 0}};
+        const jw::hex_grid pair{{{0, 0}, color_1}, {{1, 0}, color_1}};
+        const jw::hex_grid yellow{{{0, 0}, color_2}}, green{{{0, 0}, color_3}};
+        const jw::hex_grid boundary{{{4, 0}, color_1}};
         jw::main_window window({{{}, boundary, {pair, yellow, green}},
                                 {{}, boundary, {pair}}, {{}, boundary, {}}, {}});
         window.show();
@@ -671,7 +693,7 @@ private slots:
     }
 
     void edits_all_grids_and_keeps_playtest_moves_out_of_json() {
-        const jw::hex_grid pink{{{0, 0}, 0}};
+        const jw::hex_grid pink{{{0, 0}, color_1}};
         jw::main_window window({jw::flipper_level{{}, {}, {{}}}});
         window.show();
         QTest::keyClick(&window, Qt::Key_E);
@@ -711,7 +733,7 @@ private slots:
         const auto levels = jw::from_json(path->text().toStdString());
         QCOMPARE(levels.size(), 1u);
         QCOMPARE(levels[0].max_moves.value_or(-1), 2);
-        const jw::hex_grid original{{{0, -1}, 0}};
+        const jw::hex_grid original{{{0, -1}, color_1}};
         QVERIFY(levels[0].initial_configuration == original);
         QVERIFY(levels[0].target == pink);
         QVERIFY(levels[0].stamps == std::vector<jw::hex_grid>{pink});
@@ -721,7 +743,7 @@ private slots:
         QTemporaryDir dir;
         QVERIFY(dir.isValid());
         const auto file = dir.filePath("levels.json");
-        const jw::hex_grid pink{{{0, 0}, 0}};
+        const jw::hex_grid pink{{{0, 0}, color_1}};
         jw::to_json({{}, {{}, pink, {}}}, file.toStdString());
         jw::main_window window(std::vector<jw::flipper_level>{});
         window.show();
@@ -784,7 +806,7 @@ private slots:
 
         // An extra pink tile must be cleared even after the center matches.
         const jw::flipper_level level{
-            {{{0, -1}, 0}}, {{{0, 0}, 0}}, {jw::hex_grid{{{0, 0}, 0}}}
+            {{{0, -1}, color_1}}, {{{0, 0}, color_1}}, {jw::hex_grid{{{0, 0}, color_1}}}
         };
         board.set(level, true);
         click(board, first_stamp);
@@ -808,9 +830,9 @@ private slots:
     }
 
     void slides_to_the_next_level_and_stops_at_the_last() {
-        const jw::hex_grid pink_center{{{0, 0}, 0}};
+        const jw::hex_grid pink_center{{{0, 0}, color_1}};
         const jw::flipper_level first{{}, pink_center, {pink_center}};
-        const jw::flipper_level second{{}, {{{0, -1}, 0}}, {pink_center}};
+        const jw::flipper_level second{{}, {{{0, -1}, color_1}}, {pink_center}};
         jw::main_window window({first, second});
         window.show();
         QPointer<jw::game_board> outgoing = window.findChild<jw::game_board*>();

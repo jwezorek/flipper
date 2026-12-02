@@ -7,8 +7,6 @@
 
 namespace jw {
 
-    constexpr int k_max_color_index = 2;
-
     struct flipper_level {
         hex_grid initial_configuration;
         hex_grid target;

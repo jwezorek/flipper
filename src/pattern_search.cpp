@@ -23,9 +23,11 @@ namespace {
     colors encode(const hex_grid& grid, const board_layout& board) {
         colors result;
         for (auto [cell, color] : grid) {
+            if (!is_color(color)) continue;
             const plane bit = plane{1} << board.index.at(cell);
-            if (color_bits(color) & 1) result.low |= bit;
-            if (color_bits(color) & 2) result.high |= bit;
+            const auto bits = static_cast<unsigned>(color);
+            if (bits & 1) result.low |= bit;
+            if (bits & 2) result.high |= bit;
         }
         return result;
     }
@@ -67,14 +69,14 @@ namespace {
         }
     };
 
-    struct tile { int q, r; unsigned bits; };
-    using shape = std::vector<tile>;
+    struct shape_cell { int q, r; unsigned bits; };
+    using shape = std::vector<shape_cell>;
 
     // Each axial coordinate spans at most three values in a seven-hex patch.
     // Removing the minimum of each coordinate gives a translation-invariant key.
     unsigned translated_key(const shape& tiles) {
-        const int min_q = std::ranges::min_element(tiles, {}, &tile::q)->q;
-        const int min_r = std::ranges::min_element(tiles, {}, &tile::r)->r;
+        const int min_q = std::ranges::min_element(tiles, {}, &shape_cell::q)->q;
+        const int min_r = std::ranges::min_element(tiles, {}, &shape_cell::r)->r;
         unsigned key = 0;
         for (const auto& [q, r, bits] : tiles)
             key |= bits << (2 * (3 * (q - min_q) + r - min_r));
@@ -174,7 +176,7 @@ namespace {
             for (plane bits = state.low | state.high; bits; bits &= bits - 1) {
                 const int i = std::countr_zero(bits);
                 const int color = ((state.low >> i) & 1) + 2 * ((state.high >> i) & 1);
-                example.target.emplace(board.cells[i], color - 1);
+                example.target.emplace(board.cells[i], static_cast<tile>(color));
             }
             example.moves.reserve(count);
             if (padding) example.moves.insert(example.moves.end(), padding, *padding_move);
@@ -273,7 +275,7 @@ std::vector<jw::found_pattern> jw::find_patterns(const flipper_level& level, int
     static const geometry board;
     // Loaded levels can contain fixed tiles outside the playable target grid.
     for (auto [cell, color] : level.initial_configuration)
-        if (!board.index.contains(cell)) return {};
+        if (color != tile::empty && !board.index.contains(cell)) return {};
     search finder{board, encode(level.initial_configuration, board), stop, progress, depth};
     std::map<colors, size_t> by_effect;
     for (size_t stamp = 0; stamp < level.stamps.size(); ++stamp) {

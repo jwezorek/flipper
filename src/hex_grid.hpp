@@ -54,7 +54,24 @@ namespace jw {
     template<typename T>
     using hex_map = std::unordered_map<hex_coords, T, hash_hex>;
 
-    using hex_grid = hex_map<int>;
+    enum class tile : unsigned {
+        empty   = 0b00,
+        color_1 = 0b01,
+        color_2 = 0b10,
+        color_3 = 0b11,
+        hole    = 4,
+        wall    = 8
+    };
+
+    constexpr bool is_color(tile value) {
+        return value >= tile::color_1 && value <= tile::color_3;
+    }
+
+    using hex_grid = hex_map<tile>;
+
+    // Missing cells in a sparse grid have the value tile::empty.
+    tile tile_at(const hex_grid& grid, hex_coords cell);
+    bool same_tiles(const hex_grid& lhs, const hex_grid& rhs);
 
     // returns the center of the hex in pixels...
     point hex_to_screen_loc(const hex_coords& hex, const hex_grid_viewport& params);

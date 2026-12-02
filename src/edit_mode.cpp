@@ -17,9 +17,12 @@
 bool jw::edit_cell_at(flipper_level& level, point position, const hex_grid_viewport& board,
                       const hex_grid_viewport& target, const std::vector<hex_grid_viewport>& stamps) {
     auto cycle_cell = [](hex_grid& grid, hex_coords cell) {
-        auto [it, inserted] = grid.try_emplace(cell, 0);
-        if (!inserted && ++it->second > k_max_color_index) {
-            grid.erase(it);
+        switch (tile_at(grid, cell)) {
+        case tile::empty:   grid[cell] = tile::color_1; break;
+        case tile::color_1: grid[cell] = tile::color_2; break;
+        case tile::color_2: grid[cell] = tile::color_3; break;
+        case tile::color_3: grid.erase(cell); break;
+        default: break;
         }
     };
 

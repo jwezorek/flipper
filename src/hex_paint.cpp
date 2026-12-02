@@ -1,5 +1,4 @@
 #include "hex_paint.hpp"
-#include "flipper.hpp"
 #include <QPainter>
 
 namespace jw {
@@ -12,12 +11,12 @@ namespace jw {
     }
 
     void paint_tiles(QPainter& p, const hex_grid& tiles, const hex_grid_viewport& params) {
-        static const std::array<QBrush, k_max_color_index + 1> palette{
+        static const std::array<QBrush, 3> palette{
             QColor::fromString("#ef476f"), QColor::fromString("#ffd166"), QColor::fromString("#06d6a0")
         };
         for (const auto& [loc, color] : tiles) {
-            if (color < 0 || color > k_max_color_index) continue;
-            p.setBrush(palette[color]);
+            if (!is_color(color)) continue;
+            p.setBrush(palette[static_cast<unsigned>(color) - 1]);
             p.drawPolygon(cell_polygon(loc, params));
         }
     }

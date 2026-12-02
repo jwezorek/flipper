@@ -37,6 +37,20 @@ jw::hex_coords jw::operator-(const hex_coords& lhs, const hex_coords& rhs) {
     return { lhs.q - rhs.q, lhs.r - rhs.r };
 }
 
+jw::tile jw::tile_at(const hex_grid& grid, hex_coords cell) {
+    const auto it = grid.find(cell);
+    return it == grid.end() ? tile::empty : it->second;
+}
+
+bool jw::same_tiles(const hex_grid& lhs, const hex_grid& rhs) {
+    auto matches = [](const hex_grid& from, const hex_grid& to) {
+        for (const auto& [cell, value] : from)
+            if (value != tile_at(to, cell)) return false;
+        return true;
+    };
+    return matches(lhs, rhs) && matches(rhs, lhs);
+}
+
 jw::point jw::hex_to_screen_loc(const hex_coords& hex, const hex_grid_viewport& params) {
     const double q = hex.q;
     const double r = hex.r;

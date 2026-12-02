@@ -33,11 +33,12 @@ namespace {
         return result;
     }
 
-    int checked_color(int color) {
-        if (color < 0 || color > jw::k_max_color_index) {
+    // Level files use zero-based color indices.
+    jw::tile read_color(int color) {
+        if (color < 0 || color > 2) {
             throw std::runtime_error("Color index out of range: " + std::to_string(color));
         }
-        return color;
+        return static_cast<jw::tile>(color + 1);
     }
 
     jw::hex_grid read_grid(const QJsonValue& value, const char* name) {
@@ -45,7 +46,7 @@ namespace {
         for (const auto& entry : require_array(value, name)) {
             const auto cell = entry.toObject();
             const jw::hex_coords coords{integer(cell, k_q_key), integer(cell, k_r_key)};
-            if (!grid.emplace(coords, checked_color(integer(cell, k_color_key))).second) {
+            if (!grid.emplace(coords, read_color(integer(cell, k_color_key))).second) {
                 throw std::runtime_error(std::string("Duplicate hex location in ") + name);
             }
         }
@@ -55,8 +56,10 @@ namespace {
     QJsonArray write_grid(const jw::hex_grid& grid) {
         QJsonArray cells;
         for (const auto& [coords, color] : grid) {
+            if (color == jw::tile::empty) continue;
+            if (!jw::is_color(color)) throw std::runtime_error("Unsupported tile in level file");
             cells.append(QJsonObject{{k_q_key, coords.q}, {k_r_key, coords.r},
-                                     {k_color_key, checked_color(color)}});
+                                     {k_color_key, static_cast<int>(color) - 1}});
         }
         return cells;
     }

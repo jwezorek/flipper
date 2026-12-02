@@ -12,7 +12,5 @@ namespace jw {
         bool clipped = false;
     };
     placement place_stamp(hex_coords center, const hex_grid& stamp);
-    // Empty is encoded as 0 and the three colors as 1, 2 and 3.
-    unsigned color_bits(int color);
     void apply_stamp(hex_coords center, hex_grid& board, const hex_grid& stamp);
 }

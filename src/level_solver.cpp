@@ -23,7 +23,7 @@ namespace {
             for (const auto& [cell, color] : grid) {
                 const auto it = index.find(cell);
                 if (it == index.end()) continue;
-                const auto bits = color_bits(color);
+                const auto bits = static_cast<unsigned>(color);
                 result.set(it->second, bits & 1);
                 result.set(it->second + cell_count, bits & 2);
             }
@@ -33,10 +33,7 @@ namespace {
 
     bool unchanged_outside_board(const hex_grid& from, const hex_grid& to) {
         for (const auto& [cell, color] : from) {
-            if (!board_cells().contains(cell)) {
-                const auto it = to.find(cell);
-                if (it == to.end() || it->second != color) return false;
-            }
+            if (!board_cells().contains(cell) && tile_at(to, cell) != color) return false;
         }
         return true;
     }
@@ -180,7 +177,7 @@ namespace {
 jw::level_analysis jw::analyze_level(const flipper_level& level, std::stop_token stop,
         const std::function<void(const level_analysis&)>& progress) {
     if (stop.stop_requested()) return {};
-    if (level.initial_configuration == level.target)
+    if (same_tiles(level.initial_configuration, level.target))
         return {{search_status::minimum, {}}, {search_status::minimum, {}}};
     if (!unchanged_outside_board(level.initial_configuration, level.target) ||
         !unchanged_outside_board(level.target, level.initial_configuration))
