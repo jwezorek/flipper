@@ -25,7 +25,6 @@ namespace {
     
     constexpr float k_selected_stamp_outline_width = 3.0f;
     constexpr float k_hovered_stamp_outline_width = 1.0f;
-    constexpr QColor k_stamp_shadow_color(0, 0, 0, 128);
     constexpr float k_cell_sz = 45.0f;
     constexpr float k_stamp_cell_radius = 30.0f;
     constexpr float k_stamp_highlight_scale = 2 * jw::k_stamp_grid_radius + 1 + 1.0f / 3.0f;
@@ -34,8 +33,6 @@ namespace {
     constexpr float k_middle_marg_x = 0.0f;
     constexpr float k_marg_y = 30.0f;
     constexpr bool k_pointy_hexes = false;
-
-    const auto k_bkgd_color = QColor::fromString("#118ab2");
 
     jw::hex_grid_viewport k_params{
         jw::point{ k_left_marg_x + static_cast<float>(jw::k_board_hgt) / 2.0f,
@@ -117,14 +114,10 @@ namespace {
         }
     }
 
-    std::optional<jw::hover_state> item_at_point(QPoint pt,
+    std::optional<jw::hover_state> item_at_point(QPoint pt, const jw::hex_grid& tiles,
             const std::vector<jw::hex_grid_viewport>& viewports) {
-        auto current_cell = jw::screen_loc_to_hex(
-            from_qt_point(pt), k_params
-        );
-
-        if (jw::board_cells().contains(current_cell)) {
-            return current_cell;
+        if (const auto cell = jw::pick_board_cell(from_qt_point(pt), tiles, k_params)) {
+            return *cell;
         }
 
         for (const auto& [i,stamp] : rv::enumerate(viewports)) {
@@ -148,16 +141,35 @@ namespace {
         p.drawEllipse(hilite);
     }
 
-    void paint_stamp_hilite(QPainter& p, const jw::hex_coords& hex,
-            const jw::hex_grid& stamp) {
+    void paint_stamp_hilite(QPainter& p, const jw::placement& placement) {
+        p.save();
+        p.setBrush(Qt::NoBrush);
+        const int alpha = placement.blockers.empty() ? 155 : 72;
+        p.setPen(QPen(QColor(0, 0, 0, alpha), 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
+        for (const auto& [cell, color] : placement.tiles)
+            p.drawPolygon(cell_polygon(cell, k_params, 0.7));
 
-        for (const auto& [loc, color] : jw::place_stamp(hex, stamp).tiles) {
-            p.setBrush( Qt::NoBrush );
-            p.setPen(k_stamp_shadow_color);
-            auto poly = cell_polygon(loc, k_params, 0.7);
-            p.drawPolygon(poly);
+        for (const auto cell : placement.blanks) {
+            const auto polygon = cell_polygon(cell, k_params, 0.7);
+            for (qsizetype i = 0; i < polygon.size(); ++i) {
+                const auto& corner = polygon[i];
+                const auto& previous = polygon[(i + polygon.size() - 1) % polygon.size()];
+                const auto& next = polygon[(i + 1) % polygon.size()];
+                p.drawPolyline(QPolygonF{corner + 0.20 * (previous - corner), corner,
+                                         corner + 0.20 * (next - corner)});
+            }
         }
-
+        for (const auto cell : placement.blockers) {
+            const auto center = to_qt_point(hex_to_screen_loc(cell, k_params)) - QPointF(0, jw::terrain_depth);
+            const QPointF diagonal(9, 9), opposite(9, -9);
+            const QLineF cross[]{QLineF(center - diagonal, center + diagonal),
+                                 QLineF(center - opposite, center + opposite)};
+            p.setPen(QPen(Qt::black, 6, Qt::SolidLine, Qt::RoundCap));
+            p.drawLines(cross, 2);
+            p.setPen(QPen(Qt::white, 3, Qt::SolidLine, Qt::RoundCap));
+            p.drawLines(cross, 2);
+        }
+        p.restore();
     }
 
 }
@@ -185,7 +197,7 @@ jw::game_board::game_board(QWidget* parent) : QWidget(parent), solved_message_(n
 void jw::game_board::paintEvent(QPaintEvent*) {
 
     QPainter p(this);
-    p.fillRect(rect(), k_bkgd_color);
+    p.fillRect(rect(), board_background);
     p.setRenderHint(QPainter::Antialiasing);
     
     if (!state_) {
@@ -200,9 +212,11 @@ void jw::game_board::paintEvent(QPaintEvent*) {
         auto font = p.font();
         font.setPixelSize(13);
         p.setFont(font);
-        p.setPen(Qt::black);
         for (auto cell : board_cells()) {
-            const auto center = to_qt_point(hex_to_screen_loc(cell, k_params));
+            auto center = to_qt_point(hex_to_screen_loc(cell, k_params));
+            const bool raised = tile_at(tiles, cell) == tile::wall;
+            if (raised) center.ry() -= terrain_depth;
+            p.setPen(raised ? Qt::white : Qt::black);
             p.drawText(pad(center, k_cell_sz * 0.66f), Qt::AlignCenter, axial_text(cell));
         }
         p.restore();
@@ -224,7 +238,7 @@ void jw::game_board::paintEvent(QPaintEvent*) {
                     if (!curr_stamp || move_limit_reached()) {
                         return;
                     }
-                    paint_stamp_hilite(p, hex, state_->lvl_def.stamps.at(*curr_stamp));
+                    paint_stamp_hilite(p, place_stamp(hex, state_->lvl_def.stamps.at(*curr_stamp), tiles));
                 },
                 [&](int stamp_index) {
                     if (curr_stamp && *curr_stamp == stamp_index) {
@@ -329,13 +343,13 @@ void jw::game_board::mouseMoveEvent(QMouseEvent* event) {
     if (!state_) return;
     if (mode_ == board_mode::edit) {
         const auto position = from_qt_point(event->position().toPoint());
-        auto cell = screen_loc_to_hex(position, k_params);
-        if (!board_cells().contains(cell)) cell = screen_loc_to_hex(position, k_target_hud_params);
-        emit coordinates_changed(board_cells().contains(cell) ? axial_text(cell) : QString{});
+        auto cell = pick_board_cell(position, state_->lvl_def.initial_configuration, k_params);
+        if (!cell) cell = pick_board_cell(position, state_->lvl_def.target, k_target_hud_params);
+        emit coordinates_changed(cell ? axial_text(*cell) : QString{});
         return;
     }
     if (state_->state.is_solved_) return;
-    hover_item_ = item_at_point(event->position().toPoint(), stamps_viewports_);
+    hover_item_ = item_at_point(event->position().toPoint(), state_->state.current_tiles_, stamps_viewports_);
     update();
 }
 
@@ -371,7 +385,7 @@ void jw::game_board::mousePressEvent(QMouseEvent* event) {
         return;
     }
 
-    auto item = item_at_point(event->position().toPoint(), stamps_viewports_);
+    auto item = item_at_point(event->position().toPoint(), state_->state.current_tiles_, stamps_viewports_);
     if (item) {
         std::visit(
             overloaded{
@@ -379,11 +393,11 @@ void jw::game_board::mousePressEvent(QMouseEvent* event) {
                     if (!state_->state.current_stamp_ || move_limit_reached()) {
                         return;
                     }
-                    apply_stamp(
+                    if (!apply_stamp(
                         hex,
                         state_->state.current_tiles_,
                         state_->lvl_def.stamps.at(*state_->state.current_stamp_)
-                    );
+                    )) return;
                     state_->state.history.push_back({*state_->state.current_stamp_, hex});
                     if (same_tiles(state_->state.current_tiles_, state_->lvl_def.target)) {
                         state_->state.is_solved_ = true;

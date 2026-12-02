@@ -1,5 +1,7 @@
 #include "main_window.hpp"
+#include "edit_mode.hpp"
 #include "level_solver.hpp"
+#include "pattern_gallery.hpp"
 #include "pattern_search.hpp"
 #include <QClipboard>
 #include <QCheckBox>
@@ -18,6 +20,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 #include <algorithm>
+#include <stdexcept>
 
 namespace {
     using jw::tile::color_1, jw::tile::color_2, jw::tile::color_3;
@@ -58,6 +61,60 @@ class level_tests : public QObject {
     Q_OBJECT
 
 private slots:
+    void only_an_explicit_stamp_hole_clears_a_wall() {
+        using enum jw::tile;
+        const jw::hex_grid terrain{{{0, 0}, wall}, {{0, -1}, hole}};
+        auto board = terrain;
+        jw::hex_grid stamp{{{0, -1}, color_2}, {{0, 1}, color_1}};
+        jw::apply_stamp({0, 0}, board, stamp);
+        QVERIFY(board == terrain);
+        stamp[{0, 0}] = empty;
+        jw::apply_stamp({0, 0}, board, stamp);
+        QVERIFY(board == terrain);
+        stamp[{0, 0}] = hole;
+        jw::apply_stamp({0, 0}, board, stamp);
+        auto expected = terrain;
+        expected[{0, 1}] = color_1;
+        QVERIFY(board == expected);
+    }
+
+    void blocked_click_preserves_the_previous_move_for_undo() {
+        const jw::hex_grid terrain{{{1, 0}, jw::tile::wall}};
+        auto target = terrain;
+        target[{0, -1}] = color_1;
+        jw::main_window window({jw::flipper_level{terrain, target, {{{{0, 0}, color_1}}}, 2}});
+        window.show();
+        auto* board = window.findChild<jw::game_board*>();
+        auto* counter = board->findChild<QLabel*>("moveCounter");
+        QSignalSpy solved(board, &jw::game_board::solved);
+        click(*board, first_stamp);
+        click(*board, {470, 204});
+        QCOMPARE(counter->text(), QString("Move 1 / 2"));
+        click(*board, center);
+        QCOMPARE(counter->text(), QString("Move 1 / 2"));
+        QTest::keyClick(board, Qt::Key_Z, Qt::ControlModifier);
+        QCOMPARE(counter->text(), QString("Move 0 / 2"));
+        click(*board, above_center);
+        QCOMPARE(solved.count(), 1);
+        QCOMPARE(counter->text(), QString("Move 1 / 2"));
+    }
+
+    void hover_classifies_all_seven_positions_on_a_blocked_move() {
+        using enum jw::tile;
+        const jw::hex_grid board{{{0, 0}, wall}, {{1, 0}, wall}, {{1, -1}, wall},
+                                 {{0, -1}, hole}, {{-1, 0}, hole}};
+        const jw::hex_grid stamp{{{0, 0}, color_2}, {{1, -1}, hole}, {{0, -1}, color_1},
+                                 {{0, 1}, color_3}};
+        const auto preview = jw::place_stamp({0, 0}, stamp, board);
+        const jw::hex_set collisions{{0, 0}, {1, 0}};
+        const jw::hex_set corners{{-1, 0}, {-1, 1}};
+        const jw::hex_grid outlines{{{0, 1}, color_3}};
+        QVERIFY(preview.blockers == collisions);
+        QVERIFY(preview.blanks == corners);
+        QVERIFY(preview.tiles == outlines);
+        QVERIFY(!preview.clipped);
+    }
+
     void empty_tiles_preserve_sparse_stamp_behavior() {
         const jw::hex_coords edge{4, 0};
         const jw::hex_grid stamp{{{0, 0}, color_2}, {{1, 0}, jw::tile::empty}};
@@ -92,6 +149,12 @@ private slots:
             for (const auto& level : levels) {
                 const auto answer = jw::analyze_level(level).overall;
                 QVERIFY(answer.status == jw::search_status::minimum);
+                // work.json also contains an empty, unlimited editor level.
+                if (path == work && level.initial_configuration.empty() && level.target.empty()) {
+                    QVERIFY(!level.max_moves.has_value());
+                    QVERIFY(answer.moves.empty());
+                    continue;
+                }
                 QVERIFY(level.max_moves.has_value());
                 QCOMPARE(*level.max_moves, static_cast<int>(answer.moves.size()));
             }
@@ -127,6 +190,58 @@ private slots:
         click(*board, center);
         QCOMPARE(solved.count(), 1);
         QCOMPARE(counter->text(), QString("Move 1 / 1"));
+    }
+
+    void terrain_cutouts_and_walls_survive_stamp_preview() {
+        using jw::tile::hole, jw::tile::wall;
+        const jw::hex_grid terrain{{{0, -4}, hole}, {{0, -1}, hole}, {{0, 0}, wall}, {{1, 0}, wall}};
+        auto target = terrain;
+        target[{0, 1}] = color_1;
+        const jw::hex_grid stamp{{{0, 0}, hole}, {{0, 1}, color_1}, {{1, 0}, color_2}};
+        auto open_stamp = stamp;
+        open_stamp[{1, 0}] = hole;
+        open_stamp[{0, -1}] = color_3;
+        jw::game_board board;
+        board.resize(jw::k_board_wd, jw::k_board_hgt);
+        board.set({terrain, target, {stamp, open_stamp}});
+        board.show();
+        auto snapshot = [&] {
+            QImage image(board.size(), QImage::Format_RGB32);
+            board.render(&image);
+            return image;
+        };
+        const auto plain = snapshot();
+        const auto background = plain.pixelColor(5, 5);
+        QCOMPARE(plain.pixelColor(above_center), background);
+        QCOMPARE(plain.pixelColor(470, 48), background);
+        QCOMPARE(plain.pixelColor(first_stamp), background);
+        QCOMPARE(plain.pixelColor(100, 73), background);
+        const auto shadow = plain.pixelColor(470, 245);
+        QVERIFY(shadow != background && shadow.blue() > shadow.red());
+        QCOMPARE(plain.pixelColor(470, 249), background);
+        const auto wall_top = plain.pixelColor(center);
+        QVERIFY(wall_top.red() == wall_top.green() && wall_top.red() > 0 && wall_top.red() < 128);
+        QCOMPARE(plain.pixelColor(470, 319), wall_top);
+        QCOMPARE(plain.pixelColor(470, 397), QColor(Qt::black));
+
+        click(board, first_stamp);
+        QTest::mouseMove(&board, center);
+        const auto preview = snapshot();
+        const QRect passthrough_wall(435, 324, 70, 70);
+        QCOMPARE(preview.copy(passthrough_wall), plain.copy(passthrough_wall));
+        QVERIFY(preview.pixelColor(538, 395) != plain.pixelColor(538, 395));
+        const QRect blank_corner(495, 276, 12, 12);
+        QVERIFY(preview.copy(blank_corner) != plain.copy(blank_corner));
+        QCOMPARE(preview.pixelColor(470, 309), plain.pixelColor(470, 309));
+        const QRect colored_edge(461, 406, 19, 8);
+        QVERIFY(preview.copy(colored_edge) != plain.copy(colored_edge));
+
+        click(board, {1168, 360});
+        QTest::mouseMove(&board, center);
+        const auto legal = snapshot();
+        QCOMPARE(legal.copy(blank_corner), plain.copy(blank_corner));
+        QCOMPARE(legal.pixelColor(538, 395), plain.pixelColor(538, 395));
+        QVERIFY(legal.pixelColor(470, 410).lightness() < preview.pixelColor(470, 410).lightness());
     }
 
     void display_key_labels_every_playable_hex_and_stamp() {
@@ -194,6 +309,52 @@ private slots:
         QVERIFY(!second->isVisible());
     }
 
+    void solver_requires_clearance_for_walls_and_skips_board_holes() {
+        const jw::hex_grid terrain{{{1, 0}, jw::tile::wall}, {{-1, 0}, jw::tile::hole}};
+        auto target = terrain;
+        target[{0, 0}] = color_1;
+        jw::hex_grid stamp{{{0, 0}, color_1}, {{-1, 0}, color_2}};
+        const auto blocked = jw::analyze_level({terrain, target, {stamp}});
+        for (const auto* answer : {&blocked.overall, &blocked.edge_free})
+            QCOMPARE(answer->status, jw::search_status::unsolvable);
+
+        stamp[{1, 0}] = jw::tile::hole;
+        const auto allowed = jw::analyze_level({terrain, target, {stamp}});
+        for (const auto* answer : {&allowed.overall, &allowed.edge_free}) {
+            QCOMPARE(answer->status, jw::search_status::minimum);
+            QCOMPARE(answer->moves.size(), 1u);
+            const auto& move = answer->moves.front();
+            QVERIFY(!move.clipped);
+            auto replay = terrain;
+            QVERIFY(jw::apply_stamp(move.center, replay, stamp));
+            QVERIFY(replay == target);
+        }
+    }
+
+    void generated_patterns_retain_terrain_and_only_use_legal_moves() {
+        jw::hex_grid terrain{{{1, 0}, jw::tile::hole}};
+        for (auto [q, r] : jw::board_cells())
+            if (std::max({std::abs(q), std::abs(r), std::abs(q + r)}) == jw::k_board_sz)
+                terrain.emplace(jw::hex_coords{q, r}, jw::tile::wall);
+        const jw::hex_grid stamp{{{0, 0}, color_1}, {{1, 0}, color_2}};
+        const auto patterns = jw::find_patterns({terrain, terrain, {stamp}, 3}, 3);
+        auto centered = terrain;
+        centered[{0, 0}] = color_1;
+        QVERIFY(pattern_with_target(patterns, centered));
+        for (const auto& pattern : patterns) {
+            for (const auto& example : pattern.examples) {
+                // Every clipped placement overlaps the surrounding wall.
+                QVERIFY(!example.clipped);
+                auto replay = terrain;
+                for (const auto& move : example.moves) {
+                    QVERIFY(!move.clipped);
+                    QVERIFY(jw::apply_stamp(move.center, replay, stamp));
+                }
+                QVERIFY(replay == example.target);
+            }
+        }
+    }
+
     void solves_and_replays_both_placement_rules() {
         const jw::hex_grid red{{{0, 0}, color_1}}, yellow{{{0, 0}, color_2}}, green{{{0, 0}, color_3}};
         const jw::hex_grid pair{{{0, 0}, color_1}, {{1, 0}, color_1}};
@@ -247,7 +408,7 @@ private slots:
     void solver_replay_with_reserved_tiles() {
         QFETCH(jw::tile, reserved);
         QFETCH(bool, color_neighbor);
-        const jw::hex_grid stamp{{{0, 0}, color_1}};
+        const jw::hex_grid stamp{{{0, 0}, color_1}, {{-1, 0}, jw::tile::hole}};
         const jw::hex_grid initial{{{0, 0}, reserved}};
         auto target = initial;
         target[color_neighbor ? jw::hex_coords{1, 0} : jw::hex_coords{0, 0}] = color_1;
@@ -261,8 +422,6 @@ private slots:
                 jw::apply_stamp(move.center, replay, level.stamps.at(move.stamp));
             const bool reached_target = jw::same_tiles(replay, target);
             QCOMPARE(reached_target, color_neighbor);
-            if (!color_neighbor)
-                QEXPECT_FAIL("", "The solver encodes reserved tiles as empty.", Continue);
             QCOMPARE(answer->status == jw::search_status::minimum, reached_target);
         }
     }
@@ -521,8 +680,13 @@ private slots:
     }
 
     void uses_the_target_reached_by_the_displayed_off_center_clipped_moves() {
-        const jw::hex_grid initial{{{-4, 0}, color_1}, {{4, 0}, color_1}, {{0, 1}, color_2}};
-        const jw::hex_grid original_target{{{1, -1}, color_3}}, yellow{{{0, 1}, color_2}};
+        const jw::hex_grid terrain{{{1, -4}, jw::tile::hole}, {{2, -4}, jw::tile::wall}};
+        auto yellow = terrain;
+        yellow[{0, 1}] = color_2;
+        auto initial = yellow;
+        initial[{-4, 0}] = initial[{4, 0}] = color_1;
+        auto original_target = terrain;
+        original_target[{1, -1}] = color_3;
         const jw::hex_grid left{{{0, 0}, color_1}, {{-1, 0}, color_1}}, right{{{0, 0}, color_1}, {{1, 0}, color_1}};
         const std::vector<jw::hex_grid> stamps{left, right};
         jw::main_window window({jw::flipper_level{initial, original_target, stamps, 2}});
@@ -537,7 +701,8 @@ private slots:
         path->setText(dir.filePath("patterns.json"));
         for (bool apply : {false, true}) {
             browse->click();
-            QPointer<QDialog> dialog = window.findChild<QDialog*>("patternGallery");
+            QPointer<jw::pattern_gallery> dialog =
+                dynamic_cast<jw::pattern_gallery*>(window.findChild<QDialog*>("patternGallery"));
             QVERIFY(dialog);
             auto* gallery = dialog->findChild<QListWidget*>();
             auto* depth = dialog->findChild<QComboBox*>("patternDepth");
@@ -583,10 +748,11 @@ private slots:
                 QVERIFY(stamp >= 0 && stamp < static_cast<int>(stamps.size()));
                 const jw::hex_coords at{match.captured(3).toInt(), match.captured(4).toInt()};
                 QVERIFY(jw::board_cells().contains(at));
-                QVERIFY(jw::place_stamp(at, stamps[stamp]).clipped);
-                jw::apply_stamp(at, replay, stamps[stamp]);
+                QVERIFY(jw::place_stamp(at, stamps[stamp], replay).clipped);
+                QVERIFY(jw::apply_stamp(at, replay, stamps[stamp]));
             }
             QVERIFY(replay == yellow);
+            QVERIFY(dialog->selected_target() == replay);
             if (apply) use->click();
             else dialog->reject();
             QTRY_VERIFY(dialog.isNull());
@@ -724,6 +890,144 @@ private slots:
         QTRY_COMPARE(status->text(), QString("Already solved in 0 moves"));
     }
 
+    void picks_the_visible_wall_top_and_the_exposed_hole_in_the_editor() {
+        const jw::hex_grid terrain{{{0, 0}, jw::tile::wall}, {{0, -1}, jw::tile::hole}};
+        jw::game_board board;
+        board.resize(jw::k_board_wd, jw::k_board_hgt);
+        board.show();
+        QSignalSpy coordinates(&board, &jw::game_board::coordinates_changed);
+        jw::flipper_level edited;
+        connect(&board, &jw::game_board::level_edited, this,
+                [&](const jw::flipper_level& level) { edited = level; });
+        for (const auto& position : {QPoint{100, 79}, QPoint{100, 73}}) {
+            const bool on_wall = position.y() == 79;
+            board.set({terrain, terrain, {}}, false, jw::board_mode::edit);
+            QTest::mouseMove(&board, position);
+            QCOMPARE(coordinates.last().front().toString(),
+                     on_wall ? QString("(0, 0)") : QStringLiteral("(0, \u22121)"));
+            click(board, position);
+            auto expected = terrain;
+            if (on_wall) expected.erase(jw::hex_coords{0, 0});
+            else expected[{0, -1}] = jw::tile::wall;
+            QVERIFY(edited.initial_configuration == expected);
+            QVERIFY(edited.target == expected);
+        }
+    }
+
+    void stamps_and_previews_at_the_raised_wall_top() {
+        const jw::hex_grid terrain{{{0, 0}, jw::tile::wall}, {{0, -1}, jw::tile::hole}};
+        const jw::hex_grid stamp{{{0, 0}, jw::tile::hole}, {{0, 1}, color_1}};
+        auto target = terrain;
+        target[{0, 1}] = color_1;
+        jw::game_board board;
+        board.resize(jw::k_board_wd, jw::k_board_hgt);
+        board.set({terrain, target, {stamp}});
+        board.show();
+        click(board, first_stamp);
+        QTest::mouseMove(&board, center);
+        const auto at_center = board.grab().toImage();
+        const QPoint wall_top{470, 319};
+        QTest::mouseMove(&board, wall_top);
+        QCOMPARE(board.grab().toImage(), at_center);
+        QSignalSpy solved(&board, &jw::game_board::solved);
+        click(board, wall_top);
+        QCOMPARE(solved.count(), 1);
+    }
+
+    void edits_shared_board_terrain_and_independent_stamp_holes() {
+        const jw::hex_grid_viewport board{{0, 0}, 10, false}, target{{200, 0}, 10, false},
+                                    stamp{{400, 0}, 10, false};
+        const jw::hex_coords cell{0, 0};
+        jw::flipper_level level{{{cell, color_3}}, {{cell, color_2}}, {{{cell, color_3}}}};
+        auto click_cell = [&](const auto& view) {
+            return jw::edit_cell_at(level, view.origin, board, target, {stamp});
+        };
+        QVERIFY(click_cell(board));
+        QCOMPARE(jw::tile_at(level.initial_configuration, cell), jw::tile::hole);
+        QCOMPARE(jw::tile_at(level.target, cell), jw::tile::hole);
+        QVERIFY(click_cell(target));
+        QCOMPARE(jw::tile_at(level.initial_configuration, cell), jw::tile::wall);
+        QCOMPARE(jw::tile_at(level.target, cell), jw::tile::wall);
+        QVERIFY(click_cell(stamp));
+        QCOMPARE(jw::tile_at(level.stamps[0], cell), jw::tile::hole);
+        QVERIFY(click_cell(board));
+        QVERIFY(level.initial_configuration.empty() && level.target.empty());
+        QVERIFY(click_cell(target));
+        QVERIFY(level.initial_configuration.empty());
+        QCOMPARE(jw::tile_at(level.target, cell), color_1);
+        QVERIFY(click_cell(stamp));
+        QVERIFY(level.stamps[0].empty());
+    }
+
+    void reads_shared_terrain_from_either_side_and_round_trips_stamp_holes() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile file(dir.filePath("terrain.json"));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(R"([{"initial_configuration":[{"q":0,"r":0,"terrain":"hole"}],
+                         "target":[{"q":1,"r":0,"terrain":"wall"},{"q":2,"r":0,"color":0}],
+                         "stamps":[[{"q":0,"r":0,"terrain":"hole"},{"q":1,"r":0,"color":2}]]}])");
+        file.close();
+        const auto path = file.fileName().toStdString();
+        const jw::hex_grid terrain{{{0, 0}, jw::tile::hole}, {{1, 0}, jw::tile::wall}};
+        auto target = terrain;
+        target[{2, 0}] = color_1;
+        const jw::hex_grid stamp{{{0, 0}, jw::tile::hole}, {{1, 0}, color_3}};
+        for (int pass = 0; pass < 2; ++pass) {
+            const auto levels = jw::from_json(path);
+            QCOMPARE(levels.size(), 1u);
+            QVERIFY(levels[0].initial_configuration == terrain);
+            QVERIFY(levels[0].target == target);
+            QVERIFY(levels[0].stamps == std::vector<jw::hex_grid>{stamp});
+            if (pass == 0) jw::to_json(levels, path);
+        }
+    }
+
+    void saves_one_sided_terrain_over_an_explicit_empty_tile() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        const auto path = dir.filePath("sparse.json").toStdString();
+        const jw::hex_coords cell{1, -1};
+        const jw::hex_grid terrain{{cell, jw::tile::hole}};
+        const jw::hex_grid blank{{cell, jw::tile::empty}};
+        jw::to_json({{terrain, blank, {}}, {blank, terrain, {}}}, path);
+        const auto levels = jw::from_json(path);
+        QCOMPARE(levels.size(), 2u);
+        for (const auto& level : levels) {
+            QVERIFY(level.initial_configuration == terrain);
+            QVERIFY(level.target == terrain);
+        }
+    }
+
+    void rejects_invalid_terrain_on_load_and_save() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        QFile file(dir.filePath("terrain.json"));
+        const auto path = file.fileName().toStdString();
+        const QByteArray hole = R"({"q":0,"r":0,"terrain":"hole"})";
+        const QByteArray wall = R"({"q":0,"r":0,"terrain":"wall"})";
+        const QByteArray color = R"({"q":0,"r":0,"color":1})";
+        auto check_invalid = [&](QByteArray initial, QByteArray target, QByteArray stamp) {
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write("[{\"initial_configuration\":[" + initial + "],\"target\":[" + target +
+                       "],\"stamps\":[[" + stamp + "]]}]");
+            file.close();
+            QVERIFY_THROWS_EXCEPTION(std::runtime_error, jw::from_json(path));
+        };
+        check_invalid(R"({"q":0,"r":0,"terrain":"sand"})", {}, {});
+        check_invalid(R"({"q":0,"r":0,"color":1,"terrain":"hole"})", {}, {});
+        check_invalid(hole, wall, {});
+        check_invalid(color, hole, {});
+        check_invalid({}, {}, wall);
+
+        jw::flipper_level level{{}, {}, {{{{0, 0}, jw::tile::wall}}}};
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, jw::to_json({level}, path));
+        level.stamps.clear();
+        level.initial_configuration[{0, 0}] = jw::tile::wall;
+        level.target[{0, 0}] = color_1;
+        QVERIFY_THROWS_EXCEPTION(std::runtime_error, jw::to_json({level}, path));
+    }
+
     void edits_all_grids_and_keeps_playtest_moves_out_of_json() {
         const jw::hex_grid pink{{{0, 0}, color_1}};
         jw::main_window window({jw::flipper_level{{}, {}, {{}}}});
@@ -748,10 +1052,10 @@ private slots:
         path->setText(dir.filePath("level.json"));
         click(*board, above_center);
         click(*board, first_stamp);
-        click(*board, {100, 90});
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < 6; ++i) {
             click(*board, center);
         }
+        click(*board, {100, 90});
         play->click();
         QVERIFY(!path->isVisible());
         QSignalSpy solved(board, &jw::game_board::solved);

@@ -8,9 +8,12 @@ namespace jw {
 
     const hex_set& board_cells();
     struct placement {
+        // Keep the unobstructed parts of a blocked move for its hover preview.
         hex_grid tiles;
+        hex_set blanks;
+        hex_set blockers;
         bool clipped = false;
     };
-    placement place_stamp(hex_coords center, const hex_grid& stamp);
-    void apply_stamp(hex_coords center, hex_grid& board, const hex_grid& stamp);
+    placement place_stamp(hex_coords center, const hex_grid& stamp, const hex_grid& board = {});
+    bool apply_stamp(hex_coords center, hex_grid& board, const hex_grid& stamp);
 }

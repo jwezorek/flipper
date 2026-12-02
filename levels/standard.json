@@ -449,5 +449,284 @@
                 "r": 0
             }
         ]
+    },
+    {
+        "initial_configuration": [
+            {
+                "q": -2,
+                "r": -2,
+                "terrain": "hole"
+            },
+            {
+                "q": 4,
+                "r": -2,
+                "terrain": "hole"
+            },
+            {
+                "q": -2,
+                "r": 4,
+                "terrain": "hole"
+            },
+            {
+                "q": 2,
+                "r": -4,
+                "terrain": "hole"
+            },
+            {
+                "q": 2,
+                "r": 2,
+                "terrain": "hole"
+            },
+            {
+                "q": -2,
+                "r": 0,
+                "terrain": "wall"
+            },
+            {
+                "q": -4,
+                "r": 2,
+                "terrain": "hole"
+            },
+            {
+                "q": 0,
+                "r": -2,
+                "terrain": "wall"
+            },
+            {
+                "q": 2,
+                "r": -2,
+                "terrain": "wall"
+            },
+            {
+                "q": -2,
+                "r": 2,
+                "terrain": "wall"
+            },
+            {
+                "q": 0,
+                "r": 2,
+                "terrain": "wall"
+            },
+            {
+                "q": 2,
+                "r": 0,
+                "terrain": "wall"
+            },
+            {
+                "q": 0,
+                "r": 0,
+                "terrain": "wall"
+            }
+        ],
+        "stamps": [
+            [
+                {
+                    "q": -1,
+                    "r": 1,
+                    "terrain": "hole"
+                },
+                {
+                    "q": 0,
+                    "r": 1,
+                    "terrain": "hole"
+                },
+                {
+                    "q": 1,
+                    "r": 0,
+                    "terrain": "hole"
+                },
+                {
+                    "color": 1,
+                    "q": -1,
+                    "r": 0
+                },
+                {
+                    "color": 0,
+                    "q": 0,
+                    "r": -1
+                },
+                {
+                    "q": 0,
+                    "r": 0,
+                    "terrain": "hole"
+                },
+                {
+                    "color": 2,
+                    "q": 1,
+                    "r": -1
+                }
+            ],
+            [
+                {
+                    "q": -1,
+                    "r": 1,
+                    "terrain": "hole"
+                },
+                {
+                    "q": 0,
+                    "r": 1,
+                    "terrain": "hole"
+                },
+                {
+                    "q": 0,
+                    "r": 0,
+                    "terrain": "hole"
+                },
+                {
+                    "color": 1,
+                    "q": 0,
+                    "r": -1
+                },
+                {
+                    "q": -1,
+                    "r": 0,
+                    "terrain": "hole"
+                },
+                {
+                    "color": 2,
+                    "q": 1,
+                    "r": 0
+                },
+                {
+                    "color": 0,
+                    "q": 1,
+                    "r": -1
+                }
+            ],
+            [
+                {
+                    "q": -1,
+                    "r": 0,
+                    "terrain": "hole"
+                },
+                {
+                    "q": 0,
+                    "r": 0,
+                    "terrain": "hole"
+                },
+                {
+                    "q": 0,
+                    "r": -1,
+                    "terrain": "hole"
+                },
+                {
+                    "q": -1,
+                    "r": 1,
+                    "terrain": "hole"
+                },
+                {
+                    "color": 1,
+                    "q": 1,
+                    "r": -1
+                },
+                {
+                    "color": 0,
+                    "q": 1,
+                    "r": 0
+                },
+                {
+                    "color": 2,
+                    "q": 0,
+                    "r": 1
+                }
+            ]
+        ],
+        "target": [
+            {
+                "color": 2,
+                "q": 1,
+                "r": -3
+            },
+            {
+                "q": -2,
+                "r": -2,
+                "terrain": "hole"
+            },
+            {
+                "color": 2,
+                "q": -1,
+                "r": -2
+            },
+            {
+                "q": -2,
+                "r": 4,
+                "terrain": "hole"
+            },
+            {
+                "color": 2,
+                "q": 0,
+                "r": -3
+            },
+            {
+                "q": 4,
+                "r": -2,
+                "terrain": "hole"
+            },
+            {
+                "q": 2,
+                "r": -4,
+                "terrain": "hole"
+            },
+            {
+                "q": 2,
+                "r": 2,
+                "terrain": "hole"
+            },
+            {
+                "q": -4,
+                "r": 2,
+                "terrain": "hole"
+            },
+            {
+                "q": -2,
+                "r": 0,
+                "terrain": "wall"
+            },
+            {
+                "q": 0,
+                "r": -2,
+                "terrain": "wall"
+            },
+            {
+                "q": 2,
+                "r": -2,
+                "terrain": "wall"
+            },
+            {
+                "q": -2,
+                "r": 2,
+                "terrain": "wall"
+            },
+            {
+                "q": 0,
+                "r": 2,
+                "terrain": "wall"
+            },
+            {
+                "q": 2,
+                "r": 0,
+                "terrain": "wall"
+            },
+            {
+                "q": 0,
+                "r": 0,
+                "terrain": "wall"
+            },
+            {
+                "color": 2,
+                "q": -1,
+                "r": -1
+            },
+            {
+                "color": 2,
+                "q": 0,
+                "r": -1
+            },
+            {
+                "color": 2,
+                "q": 1,
+                "r": -2
+            }
+        ]
     }
 ]

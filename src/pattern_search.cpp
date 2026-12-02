@@ -129,6 +129,7 @@ namespace {
     struct search {
         const geometry& board;
         colors initial;
+        const hex_grid& terrain;
         std::stop_token stop;
         const pattern_progress& progress;
         int depth;
@@ -172,7 +173,7 @@ namespace {
             });
             if (it != result.examples.end() && it->moves.size() <= count) return;
 
-            pattern_example example{{}, {}, centered, clipped};
+            pattern_example example{terrain, {}, centered, clipped};
             for (plane bits = state.low | state.high; bits; bits &= bits - 1) {
                 const int i = std::countr_zero(bits);
                 const int color = ((state.low >> i) & 1) + 2 * ((state.high >> i) & 1);
@@ -273,15 +274,19 @@ std::vector<jw::found_pattern> jw::find_patterns(const flipper_level& level, int
     const int depth = std::min({requested_depth, maximum_pattern_depth, level.max_moves.value_or(maximum_pattern_depth)});
     if (depth <= 0 || stop.stop_requested()) return {};
     static const geometry board;
-    // Loaded levels can contain fixed tiles outside the playable target grid.
-    for (auto [cell, color] : level.initial_configuration)
-        if (color != tile::empty && !board.index.contains(cell)) return {};
-    search finder{board, encode(level.initial_configuration, board), stop, progress, depth};
+    hex_grid terrain;
+    for (auto [cell, value] : level.initial_configuration) {
+        if (is_terrain(value)) terrain.emplace(cell, value);
+        // An off-board color can never be part of a playable pattern.
+        else if (is_color(value) && !board.index.contains(cell)) return {};
+    }
+    search finder{board, encode(level.initial_configuration, board), terrain, stop, progress, depth};
     std::map<colors, size_t> by_effect;
     for (size_t stamp = 0; stamp < level.stamps.size(); ++stamp) {
         for (auto center : board.centers) {
             if (stop.stop_requested()) return {};
-            const auto p = place_stamp(center, level.stamps[stamp]);
+            const auto p = place_stamp(center, level.stamps[stamp], level.initial_configuration);
+            if (!p.blockers.empty()) continue;
             solution_move move{stamp, center, p.clipped};
             // Outside the odd-parity subset of effects, a clipped no-op or a
             // pair of identical clipped moves is the cheapest way to use an edge.

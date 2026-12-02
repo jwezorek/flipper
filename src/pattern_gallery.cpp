@@ -27,7 +27,8 @@ namespace {
         painter.setRenderHint(QPainter::Antialiasing);
         jw::hex_grid_viewport view{{0, 0}, 12, false};
         QRectF bounds;
-        for (auto [cell, color] : tiles) bounds |= jw::cell_polygon(cell, view).boundingRect();
+        for (auto [cell, color] : tiles)
+            if (jw::is_color(color)) bounds |= jw::cell_polygon(cell, view).boundingRect();
         painter.translate(34 - bounds.center().x(), 34 - bounds.center().y());
         jw::paint_tiles(painter, tiles, view);
         return pixmap;
@@ -252,7 +253,7 @@ void jw::pattern_gallery::select(int row) {
     selected_key_ = visible_.at(row).key;
     const auto& example = visible_.at(row).example;
     QPixmap pixmap(preview_->size());
-    pixmap.fill(Qt::transparent);
+    pixmap.fill(board_background);
     QPainter painter(&pixmap);
     paint_hex_grid(painter, example.target, k_board_sz, {{91, 91}, 11, false});
     painter.end();

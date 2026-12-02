@@ -67,6 +67,10 @@ namespace jw {
         return value >= tile::color_1 && value <= tile::color_3;
     }
 
+    constexpr bool is_terrain(tile value) {
+        return value == tile::hole || value == tile::wall;
+    }
+
     using hex_grid = hex_map<tile>;
 
     // Missing cells in a sparse grid have the value tile::empty.

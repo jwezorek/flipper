@@ -21,6 +21,7 @@ namespace {
         mask encode(const hex_grid& grid) const {
             mask result;
             for (const auto& [cell, color] : grid) {
+                if (!is_color(color)) continue;
                 const auto it = index.find(cell);
                 if (it == index.end()) continue;
                 const auto bits = static_cast<unsigned>(color);
@@ -31,9 +32,10 @@ namespace {
         }
     };
 
-    bool unchanged_outside_board(const hex_grid& from, const hex_grid& to) {
-        for (const auto& [cell, color] : from) {
-            if (!board_cells().contains(cell) && tile_at(to, cell) != color) return false;
+    bool fixed_tiles_match(const hex_grid& from, const hex_grid& to) {
+        for (const auto& [cell, value] : from) {
+            if ((is_terrain(value) || !board_cells().contains(cell)) && tile_at(to, cell) != value)
+                return false;
         }
         return true;
     }
@@ -179,8 +181,8 @@ jw::level_analysis jw::analyze_level(const flipper_level& level, std::stop_token
     if (stop.stop_requested()) return {};
     if (same_tiles(level.initial_configuration, level.target))
         return {{search_status::minimum, {}}, {search_status::minimum, {}}};
-    if (!unchanged_outside_board(level.initial_configuration, level.target) ||
-        !unchanged_outside_board(level.target, level.initial_configuration))
+    if (!fixed_tiles_match(level.initial_configuration, level.target) ||
+        !fixed_tiles_match(level.target, level.initial_configuration))
         return {{search_status::unsolvable, {}}, {search_status::unsolvable, {}}};
 
     static const board_encoding board;
@@ -189,7 +191,8 @@ jw::level_analysis jw::analyze_level(const flipper_level& level, std::stop_token
     for (std::size_t stamp = 0; stamp < level.stamps.size(); ++stamp) {
         for (auto center : board.cells) {
             if (stop.stop_requested()) return {};
-            const auto placement = place_stamp(center, level.stamps[stamp]);
+            const auto placement = place_stamp(center, level.stamps[stamp], level.initial_configuration);
+            if (!placement.blockers.empty()) continue;
             candidate item{{stamp, center, placement.clipped}, board.encode(placement.tiles)};
             all.add(item);
             if (!placement.clipped) free.add(item);

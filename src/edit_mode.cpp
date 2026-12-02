@@ -2,6 +2,7 @@
 #include "analysis_panel.hpp"
 #include "pattern_gallery.hpp"
 #include "game_board.hpp"
+#include "hex_paint.hpp"
 
 #include <QBoxLayout>
 #include <QKeyEvent>
@@ -16,31 +17,40 @@
 
 bool jw::edit_cell_at(flipper_level& level, point position, const hex_grid_viewport& board,
                       const hex_grid_viewport& target, const std::vector<hex_grid_viewport>& stamps) {
-    auto cycle_cell = [](hex_grid& grid, hex_coords cell) {
-        switch (tile_at(grid, cell)) {
-        case tile::empty:   grid[cell] = tile::color_1; break;
-        case tile::color_1: grid[cell] = tile::color_2; break;
-        case tile::color_2: grid[cell] = tile::color_3; break;
-        case tile::color_3: grid.erase(cell); break;
-        default: break;
+    auto cycle_cell = [](hex_grid& grid, hex_coords cell, hex_grid* other_board) {
+        const auto current = tile_at(grid, cell);
+        tile next;
+        switch (current) {
+        case tile::empty:   next = tile::color_1; break;
+        case tile::color_1: next = tile::color_2; break;
+        case tile::color_2: next = tile::color_3; break;
+        case tile::color_3: next = tile::hole; break;
+        case tile::hole:    next = other_board ? tile::wall : tile::empty; break;
+        case tile::wall:    next = tile::empty; break;
+        default: return;
+        }
+        if (next == tile::empty) {
+            grid.erase(cell);
+            if (other_board) other_board->erase(cell);
+        } else {
+            grid[cell] = next;
+            if (other_board && is_terrain(next)) (*other_board)[cell] = next;
         }
     };
 
-    const auto initial_cell = screen_loc_to_hex(position, board);
-    if (board_cells().contains(initial_cell)) {
-        cycle_cell(level.initial_configuration, initial_cell);
+    if (const auto cell = pick_board_cell(position, level.initial_configuration, board)) {
+        cycle_cell(level.initial_configuration, *cell, &level.target);
         return true;
     }
-    const auto target_cell = screen_loc_to_hex(position, target);
-    if (board_cells().contains(target_cell)) {
-        cycle_cell(level.target, target_cell);
+    if (const auto cell = pick_board_cell(position, level.target, target)) {
+        cycle_cell(level.target, *cell, &level.initial_configuration);
         return true;
     }
     static const auto stamp_cells = hex_grid_cells(k_stamp_grid_radius);
     for (std::size_t i = 0; i < stamps.size(); ++i) {
         const auto cell = screen_loc_to_hex(position, stamps[i]);
         if (stamp_cells.contains(cell)) {
-            cycle_cell(level.stamps.at(i), cell);
+            cycle_cell(level.stamps.at(i), cell, nullptr);
             return true;
         }
     }
@@ -119,7 +129,7 @@ jw::edit_mode::edit_mode(std::vector<flipper_level>& levels, std::size_t& level_
     add_stamp_ = button(controls, tr("Add stamp"), "addStamp");
     remove_stamp_ = button(controls, tr("Remove last stamp"), "removeStamp");
     controls->addStretch();
-    controls->addWidget(new QLabel(tr("Click a hex to cycle its color."), this));
+    controls->addWidget(new QLabel(tr("Click to cycle colors, holes and board walls."), this));
     play_ = button(controls, tr("Play level (E)"), "playLevel");
     connect(level_number_, &QSpinBox::valueChanged, this, [this](int number) {
         level_index_ = number - 1;
