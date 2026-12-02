@@ -235,6 +235,38 @@ private slots:
         check({{{{10, 0}, color_1}}, {{{10, 0}, color_1}, {{4, 0}, color_1}}, {red}}, 1, 1);
     }
 
+    void solver_replay_with_reserved_tiles_data() {
+        QTest::addColumn<jw::tile>("reserved");
+        QTest::addColumn<bool>("color_neighbor");
+        QTest::newRow("beside-wall") << jw::tile::wall << true;
+        QTest::newRow("beside-hole") << jw::tile::hole << true;
+        QTest::newRow("replace-wall") << jw::tile::wall << false;
+        QTest::newRow("replace-hole") << jw::tile::hole << false;
+    }
+
+    void solver_replay_with_reserved_tiles() {
+        QFETCH(jw::tile, reserved);
+        QFETCH(bool, color_neighbor);
+        const jw::hex_grid stamp{{{0, 0}, color_1}};
+        const jw::hex_grid initial{{{0, 0}, reserved}};
+        auto target = initial;
+        target[color_neighbor ? jw::hex_coords{1, 0} : jw::hex_coords{0, 0}] = color_1;
+        const jw::flipper_level level{initial, target, {stamp}};
+        const auto result = jw::analyze_level(level);
+        for (const auto* answer : {&result.overall, &result.edge_free}) {
+            QVERIFY(answer->status != jw::search_status::unfinished);
+            if (answer->status == jw::search_status::unsolvable) QVERIFY(answer->moves.empty());
+            auto replay = initial;
+            for (const auto& move : answer->moves)
+                jw::apply_stamp(move.center, replay, level.stamps.at(move.stamp));
+            const bool reached_target = jw::same_tiles(replay, target);
+            QCOMPARE(reached_target, color_neighbor);
+            if (!color_neighbor)
+                QEXPECT_FAIL("", "The solver encodes reserved tiles as empty.", Continue);
+            QCOMPARE(answer->status == jw::search_status::minimum, reached_target);
+        }
+    }
+
     void finds_a_pattern_that_requires_twelve_moves() {
         const jw::hex_grid yellow{{{0, 0}, color_2}}, pink{{{0, 0}, color_1}};
         jw::flipper_level level{yellow, {}, {pink}};
