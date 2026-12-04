@@ -8,7 +8,7 @@ Each colored hex on a stamp combines with the hex beneath it using XOR (exclusiv
 
 For example, stamping yellow (`10`) onto pink (`01`) makes green (`11`). Stamp yellow there again and the hex turns pink again. Two matching colors cancel out to empty (`00`), so stamping the same pattern twice in the same spot restores the original board.
 
-Board holes stay open when stamped. A wall blocks the whole stamp unless it lines up with a hole in the stamp. All seven stamp positions need clearance, including blank ones. Hover before clicking to see which hexes would change. Corner marks show blank stamp cells, and an × identifies each wall that blocks the move. A blocked click costs no moves.
+Board holes stay open when stamped. A wall blocks the whole stamp unless it lines up with a hole in the stamp. Blank stamp cells also need clearance. Hover before clicking to see which hexes would change. Corner marks show holes in the stamp, and an × identifies each wall that blocks the move. A blocked click costs no moves.
 
 ## Controls
 

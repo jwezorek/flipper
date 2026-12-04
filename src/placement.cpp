@@ -10,7 +10,6 @@ jw::placement jw::place_stamp(hex_coords center, const hex_grid& stamp, const he
     placement result;
     for (const auto offset : offsets) {
         const auto stamp_tile = tile_at(stamp, offset);
-        if (stamp_tile == tile::hole) continue;
         const auto position = center + offset;
         if (!board_cells().contains(position)) {
             // Only a colored cell beyond the edge counts towards clipping analysis.
@@ -18,8 +17,8 @@ jw::placement jw::place_stamp(hex_coords center, const hex_grid& stamp, const he
             continue;
         }
         const auto surface = tile_at(board, position);
-        if (surface == tile::wall) result.blockers.insert(position);
-        else if (stamp_tile == tile::empty) result.blanks.insert(position);
+        if (stamp_tile == tile::hole) result.holes.insert(position);
+        else if (surface == tile::wall) result.blockers.insert(position);
         else if (surface != tile::hole && is_color(stamp_tile)) result.tiles.emplace(position, stamp_tile);
     }
     return result;

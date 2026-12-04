@@ -107,10 +107,10 @@ private slots:
                                  {{0, 1}, color_3}};
         const auto preview = jw::place_stamp({0, 0}, stamp, board);
         const jw::hex_set collisions{{0, 0}, {1, 0}};
-        const jw::hex_set corners{{-1, 0}, {-1, 1}};
+        const jw::hex_set holes{{1, -1}};
         const jw::hex_grid outlines{{{0, 1}, color_3}};
         QVERIFY(preview.blockers == collisions);
-        QVERIFY(preview.blanks == corners);
+        QVERIFY(preview.holes == holes);
         QVERIFY(preview.tiles == outlines);
         QVERIFY(!preview.clipped);
     }
@@ -200,6 +200,7 @@ private slots:
         const jw::hex_grid stamp{{{0, 0}, hole}, {{0, 1}, color_1}, {{1, 0}, color_2}};
         auto open_stamp = stamp;
         open_stamp[{1, 0}] = hole;
+        open_stamp[{-1, 0}] = hole;
         open_stamp[{0, -1}] = color_3;
         jw::game_board board;
         board.resize(jw::k_board_wd, jw::k_board_hgt);
@@ -227,11 +228,12 @@ private slots:
         click(board, first_stamp);
         QTest::mouseMove(&board, center);
         const auto preview = snapshot();
-        const QRect passthrough_wall(435, 324, 70, 70);
-        QCOMPARE(preview.copy(passthrough_wall), plain.copy(passthrough_wall));
+        const QRect wall_corner(498, 353, 7, 7);
+        QVERIFY(preview.copy(wall_corner) != plain.copy(wall_corner));
+        QCOMPARE(preview.pixelColor(center), wall_top);
         QVERIFY(preview.pixelColor(538, 395) != plain.pixelColor(538, 395));
         const QRect blank_corner(495, 276, 12, 12);
-        QVERIFY(preview.copy(blank_corner) != plain.copy(blank_corner));
+        QCOMPARE(preview.copy(blank_corner), plain.copy(blank_corner));
         QCOMPARE(preview.pixelColor(470, 309), plain.pixelColor(470, 309));
         const QRect colored_edge(461, 406, 19, 8);
         QVERIFY(preview.copy(colored_edge) != plain.copy(colored_edge));
@@ -239,6 +241,9 @@ private slots:
         click(board, {1168, 360});
         QTest::mouseMove(&board, center);
         const auto legal = snapshot();
+        const QRect floor_corner(430, 318, 8, 7);
+        QCOMPARE(preview.copy(floor_corner), plain.copy(floor_corner));
+        QVERIFY(legal.copy(floor_corner) != plain.copy(floor_corner));
         QCOMPARE(legal.copy(blank_corner), plain.copy(blank_corner));
         QCOMPARE(legal.pixelColor(538, 395), plain.pixelColor(538, 395));
         QVERIFY(legal.pixelColor(470, 410).lightness() < preview.pixelColor(470, 410).lightness());

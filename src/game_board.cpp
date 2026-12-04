@@ -141,7 +141,7 @@ namespace {
         p.drawEllipse(hilite);
     }
 
-    void paint_stamp_hilite(QPainter& p, const jw::placement& placement) {
+    void paint_stamp_hilite(QPainter& p, const jw::placement& placement, const jw::hex_grid& board) {
         p.save();
         p.setBrush(Qt::NoBrush);
         const int alpha = placement.blockers.empty() ? 155 : 72;
@@ -149,8 +149,13 @@ namespace {
         for (const auto& [cell, color] : placement.tiles)
             p.drawPolygon(cell_polygon(cell, k_params, 0.7));
 
-        for (const auto cell : placement.blanks) {
-            const auto polygon = cell_polygon(cell, k_params, 0.7);
+        for (const auto cell : placement.holes) {
+            const bool raised = tile_at(board, cell) == jw::tile::wall;
+            auto polygon = cell_polygon(cell, k_params, 0.7);
+            if (raised) polygon.translate(0, -jw::terrain_depth);
+            QColor ink = raised ? Qt::white : Qt::black;
+            ink.setAlpha(alpha);
+            p.setPen(QPen(ink, 1.5, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
             for (qsizetype i = 0; i < polygon.size(); ++i) {
                 const auto& corner = polygon[i];
                 const auto& previous = polygon[(i + polygon.size() - 1) % polygon.size()];
@@ -238,7 +243,7 @@ void jw::game_board::paintEvent(QPaintEvent*) {
                     if (!curr_stamp || move_limit_reached()) {
                         return;
                     }
-                    paint_stamp_hilite(p, place_stamp(hex, state_->lvl_def.stamps.at(*curr_stamp), tiles));
+                    paint_stamp_hilite(p, place_stamp(hex, state_->lvl_def.stamps.at(*curr_stamp), tiles), tiles);
                 },
                 [&](int stamp_index) {
                     if (curr_stamp && *curr_stamp == stamp_index) {

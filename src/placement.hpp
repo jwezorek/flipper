@@ -10,7 +10,7 @@ namespace jw {
     struct placement {
         // Keep the unobstructed parts of a blocked move for its hover preview.
         hex_grid tiles;
-        hex_set blanks;
+        hex_set holes;
         hex_set blockers;
         bool clipped = false;
     };
